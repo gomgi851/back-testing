@@ -1,0 +1,259 @@
+import type { BacktestResult, SeriesResult } from './api'
+import type { EChartsOption } from './components/EChart'
+import { money, moneyShort, pct, type Currency } from './format'
+import type { ChartTheme } from './theme'
+
+const BENCH_SLOT: Record<string, number> = { '^KS11': 3, '^GSPC': 4, '^SP500TR': 5, '^KQ11': 6, '^IXIC': 7 }
+
+/** Color follows the entity: portfolio N -> slot N, each benchmark -> its own fixed slot. */
+export function seriesColor(s: SeriesResult, t: ChartTheme): string {
+  if (s.kind === 'portfolio') return t.series[Number(s.key.slice(1)) - 1]
+  return t.series[BENCH_SLOT[s.key] ?? 7]
+}
+
+function base(t: ChartTheme) {
+  return {
+    backgroundColor: 'transparent',
+    textStyle: { color: t.text, fontFamily: t.mono },
+    animationDuration: 250,
+  }
+}
+
+function xAxis(t: ChartTheme, data: string[], boundaryGap = false) {
+  return {
+    type: 'category',
+    data,
+    boundaryGap,
+    axisLine: { lineStyle: { color: t.axis } },
+    axisTick: { show: false },
+    axisLabel: { color: t.textMuted, fontSize: 10, fontFamily: t.mono, hideOverlap: true },
+    splitLine: { show: false },
+  }
+}
+
+function yAxis(t: ChartTheme, formatter: (v: number) => string, extra: object = {}) {
+  return {
+    type: 'value',
+    position: 'right',
+    axisLine: { show: false },
+    axisTick: { show: false },
+    axisLabel: { color: t.textMuted, fontSize: 10, fontFamily: t.mono, formatter },
+    splitLine: { lineStyle: { color: t.grid, type: [3, 3] } },
+    ...extra,
+  }
+}
+
+function legend(t: ChartTheme) {
+  return {
+    top: 0,
+    left: 0,
+    icon: 'rect',
+    itemWidth: 10,
+    itemHeight: 2,
+    itemGap: 16,
+    textStyle: { color: t.textMuted, fontSize: 11, fontFamily: t.mono },
+  }
+}
+
+function tooltip(t: ChartTheme, axisPointer: object) {
+  return {
+    trigger: 'axis',
+    axisPointer,
+    backgroundColor: '#14181d',
+    borderColor: '#2a2f37',
+    borderWidth: 1,
+    padding: [8, 10],
+    textStyle: { color: t.text, fontSize: 11, fontFamily: t.mono },
+    extraCssText: 'border-radius:4px; box-shadow:0 8px 24px rgba(0,0,0,.5);',
+  }
+}
+
+const crosshair = (t: ChartTheme) => ({
+  type: 'cross',
+  lineStyle: { color: t.accent, type: [4, 3], width: 1 },
+  crossStyle: { color: t.accent, type: [4, 3], width: 1 },
+  label: { backgroundColor: t.accent, color: '#000', fontFamily: t.mono, fontSize: 10 },
+})
+
+type TipParam = { seriesName: string; value: number | null; color: string; axisValueLabel?: string; axisValue?: string }
+
+function tipRows(params: TipParam[], fmt: (v: number) => string, title: string) {
+  const rows = params
+    .filter((p) => p.value != null)
+    .map((p) => ({ ...p, v: typeof p.value === 'number' ? p.value : (p.value as unknown as { value: number }).value }))
+    .sort((a, b) => b.v - a.v)
+    .map(
+      (p) =>
+        `<div style="display:flex;justify-content:space-between;gap:18px;align-items:center;line-height:1.7">` +
+        `<span style="color:#aab0b9"><span style="display:inline-block;width:8px;height:2px;background:${p.color};margin-right:7px;vertical-align:middle"></span>${escapeHtml(p.seriesName)}</span>` +
+        `<b style="font-weight:600">${fmt(p.v)}</b></div>`,
+    )
+    .join('')
+  return `<div style="color:#ffb020;margin-bottom:4px;letter-spacing:.04em">${title}</div>${rows}`
+}
+
+function escapeHtml(s: string) {
+  return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+}
+
+export function growthOption(r: BacktestResult, t: ChartTheme, log: boolean): EChartsOption {
+  const ccy = r.meta.base_currency as Currency
+  const c = r.timeseries.contributed
+  const hasContrib = c[c.length - 1] > c[0]
+  const directLabels = r.series.length <= 4
+  const series: object[] = r.series.map((s) => {
+    const color = seriesColor(s, t)
+    return {
+      name: s.name,
+      type: 'line',
+      data: r.timeseries.values[s.key],
+      showSymbol: false,
+      symbolSize: 8,
+      sampling: 'lttb',
+      z: s.kind === 'portfolio' ? 3 : 2,
+      lineStyle: { width: s.kind === 'portfolio' ? 2 : 1.5, type: s.kind === 'benchmark' ? [5, 4] : 'solid' },
+      itemStyle: { color },
+      areaStyle:
+        s.key === 'p1'
+          ? {
+              color: {
+                type: 'linear',
+                x: 0,
+                y: 0,
+                x2: 0,
+                y2: 1,
+                colorStops: [
+                  { offset: 0, color: color + '33' },
+                  { offset: 1, color: color + '00' },
+                ],
+              },
+            }
+          : undefined,
+      emphasis: { focus: 'series' },
+      endLabel: directLabels
+        ? { show: true, formatter: '{a}', color, fontSize: 10, fontFamily: t.mono, distance: 6 }
+        : undefined,
+      labelLayout: { moveOverlap: 'shiftY' },
+    }
+  })
+  if (hasContrib) {
+    series.push({
+      name: '투입 원금',
+      type: 'line',
+      step: 'end',
+      data: c,
+      showSymbol: false,
+      lineStyle: { width: 1, type: [2, 3] },
+      itemStyle: { color: t.neutral },
+    })
+  }
+  return {
+    ...base(t),
+    // end labels need room on the right of the plot
+    grid: { left: 58, right: directLabels ? 120 : 16, top: 36, bottom: 64 },
+    legend: legend(t),
+    tooltip: {
+      ...tooltip(t, crosshair(t)),
+      formatter: (ps: TipParam[]) => tipRows(ps, (v) => money(v, ccy), ps[0]?.axisValueLabel ?? ''),
+    },
+    xAxis: xAxis(t, r.timeseries.dates),
+    yAxis: yAxis(t, (v) => moneyShort(v, ccy), { type: log ? 'log' : 'value', scale: true, position: 'left' }),
+    dataZoom: [
+      { type: 'inside', throttle: 50 },
+      {
+        type: 'slider',
+        height: 20,
+        bottom: 10,
+        borderColor: t.axis,
+        backgroundColor: 'transparent',
+        fillerColor: 'rgba(255,176,32,0.08)',
+        handleStyle: { color: t.accent, borderColor: t.accent },
+        moveHandleStyle: { color: t.axis },
+        textStyle: { color: t.textMuted, fontFamily: t.mono, fontSize: 10 },
+        dataBackground: { lineStyle: { color: t.axis }, areaStyle: { color: '#161a1f' } },
+        selectedDataBackground: { lineStyle: { color: t.accent }, areaStyle: { color: 'rgba(255,176,32,0.12)' } },
+      },
+    ],
+    series,
+  }
+}
+
+export function drawdownOption(r: BacktestResult, t: ChartTheme): EChartsOption {
+  return {
+    ...base(t),
+    grid: { left: 8, right: 56, top: 36, bottom: 28 },
+    legend: legend(t),
+    tooltip: {
+      ...tooltip(t, crosshair(t)),
+      formatter: (ps: TipParam[]) => tipRows(ps, (v) => pct(v), ps[0]?.axisValueLabel ?? ''),
+    },
+    xAxis: xAxis(t, r.timeseries.dates),
+    yAxis: yAxis(t, (v) => `${Math.round(v * 100)}%`, { max: 0 }),
+    series: r.series.map((s) => ({
+      name: s.name,
+      type: 'line',
+      data: r.timeseries.drawdowns[s.key],
+      showSymbol: false,
+      sampling: 'lttb',
+      lineStyle: { width: s.kind === 'portfolio' ? 1.5 : 1, type: s.kind === 'benchmark' ? [5, 4] : 'solid' },
+      itemStyle: { color: seriesColor(s, t) },
+      areaStyle: s.key === 'p1' ? { color: seriesColor(s, t) + '26' } : undefined,
+      emphasis: { focus: 'series' },
+    })),
+  }
+}
+
+function bar(v: number) {
+  return { value: v, itemStyle: { borderRadius: v >= 0 ? [2, 2, 0, 0] : [0, 0, 2, 2] } }
+}
+
+const shadowPointer = { type: 'shadow', shadowStyle: { color: 'rgba(255,176,32,0.06)' } }
+
+export function annualOption(r: BacktestResult, t: ChartTheme): EChartsOption {
+  const years = Array.from(new Set(r.series.flatMap((s) => Object.keys(s.annual_returns)))).sort()
+  return {
+    ...base(t),
+    grid: { left: 8, right: 48, top: 36, bottom: 28 },
+    legend: legend(t),
+    tooltip: {
+      ...tooltip(t, shadowPointer),
+      formatter: (ps: TipParam[]) => tipRows(ps, (v) => pct(v, true), `${ps[0]?.axisValue}`),
+    },
+    xAxis: xAxis(t, years, true),
+    yAxis: yAxis(t, (v) => `${Math.round(v * 100)}%`),
+    series: r.series.map((s) => ({
+      name: s.name,
+      type: 'bar',
+      barGap: '10%',
+      barCategoryGap: '30%',
+      data: years.map((y) => (s.annual_returns[y] == null ? null : bar(s.annual_returns[y]))),
+      itemStyle: { color: seriesColor(s, t) },
+      emphasis: { focus: 'series' },
+    })),
+  }
+}
+
+export function dividendOption(r: BacktestResult, t: ChartTheme): EChartsOption {
+  const ccy = r.meta.base_currency as Currency
+  const ports = r.series.filter((s) => s.kind === 'portfolio')
+  const years = Array.from(new Set(ports.flatMap((s) => Object.keys(s.dividends_by_year)))).sort()
+  return {
+    ...base(t),
+    grid: { left: 8, right: 56, top: 36, bottom: 28 },
+    legend: legend(t),
+    tooltip: {
+      ...tooltip(t, shadowPointer),
+      formatter: (ps: TipParam[]) => tipRows(ps, (v) => money(v, ccy), `${ps[0]?.axisValue} 배당금`),
+    },
+    xAxis: xAxis(t, years, true),
+    yAxis: yAxis(t, (v) => moneyShort(v, ccy)),
+    series: ports.map((s) => ({
+      name: s.name,
+      type: 'bar',
+      barGap: '10%',
+      barCategoryGap: '32%',
+      data: years.map((y) => bar(s.dividends_by_year[y] ?? 0)),
+      itemStyle: { color: seriesColor(s, t) },
+    })),
+  }
+}

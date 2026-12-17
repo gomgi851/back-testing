@@ -1,0 +1,146 @@
+type Currency = 'KRW' | 'USD'
+export type SymbolInfo = {
+  symbol: string
+  code: string
+  name: string
+  market: string
+  currency: 'KRW' | 'USD'
+  type: 'STOCK' | 'ETF' | 'INDEX'
+  alias: string
+}
+
+export type Metrics = {
+  start_value: number
+  final_value: number
+  total_contributed: number
+  total_dividends: number | null
+  total_return: number
+  cagr: number | null
+  irr: number | null
+  volatility: number | null
+  sharpe: number | null
+  sortino: number | null
+  max_drawdown: number
+  mdd_peak: string
+  mdd_trough: string
+  best_year: { year: string; return: number } | null
+  worst_year: { year: string; return: number } | null
+  positive_months: number | null
+  years: number
+}
+
+export type Holding = { symbol: string; name: string; target_weight: number; final_weight: number }
+
+export type DrawdownEpisode = {
+  peak: string
+  trough: string
+  recovery: string | null
+  depth: number
+  decline_days: number
+  recovery_days: number | null
+  total_days: number
+}
+
+export type DividendEvent = {
+  date: string
+  symbol: string
+  currency: Currency
+  dps: number // per share, as paid on that date (local currency)
+  shares: number // shares held on the ex-date (fractional)
+  amount_local: number
+  amount: number // base currency
+}
+
+export type SeriesResult = {
+  key: string
+  name: string
+  kind: 'portfolio' | 'benchmark'
+  note: string | null
+  holdings: Holding[] | null
+  metrics: Metrics
+  annual_returns: Record<string, number>
+  monthly_returns: Record<string, number>
+  drawdowns: DrawdownEpisode[]
+  dividends_by_year: Record<string, number>
+  dividend_ledger: DividendEvent[] | null
+}
+
+export type AssetStat = {
+  symbol: string
+  name: string
+  currency: 'KRW' | 'USD'
+  data_start: string
+  data_end: string
+  price_cagr: number | null
+  total_return_cagr: number | null
+  price_total_return: number
+  total_return: number
+  volatility: number | null
+  max_drawdown: number
+  dividend_count: number
+  dividends_per_share: number
+  splits: { date: string; ratio: number }[]
+  recent_dividends: { date: string; amount: number }[]
+}
+
+export type BacktestResult = {
+  meta: {
+    start: string
+    end: string
+    requested_start: string | null
+    base_currency: 'KRW' | 'USD'
+    dividends: 'reinvest' | 'cash'
+    rebalance: string
+    trading_days: number
+    fx_used: boolean
+    warnings: string[]
+  }
+  series: SeriesResult[]
+  assets: AssetStat[]
+  timeseries: {
+    dates: string[]
+    contributed: number[]
+    values: Record<string, number[]>
+    drawdowns: Record<string, number[]>
+  }
+}
+
+export type BacktestRequest = {
+  portfolios: { name: string; allocations: { symbol: string; weight: number }[] }[]
+  benchmarks: string[]
+  start: string | null
+  end: string | null
+  initial_amount: number
+  contribution_amount: number
+  contribution_frequency: 'none' | 'monthly' | 'quarterly' | 'annual'
+  rebalance: 'none' | 'monthly' | 'quarterly' | 'semiannual' | 'annual'
+  dividends: 'reinvest' | 'cash'
+  base_currency: 'KRW' | 'USD'
+}
+
+async function parseError(res: Response): Promise<string> {
+  try {
+    const body = await res.json()
+    if (typeof body.detail === 'string') return body.detail
+    return JSON.stringify(body.detail)
+  } catch {
+    return `서버 오류 (${res.status})`
+  }
+}
+
+export async function searchSymbols(q: string, signal?: AbortSignal): Promise<SymbolInfo[]> {
+  const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&limit=12`, { signal })
+  if (!res.ok) return []
+  return res.json()
+}
+
+export async function runBacktest(req: BacktestRequest, signal?: AbortSignal): Promise<BacktestResult> {
+  const res = await fetch('/api/backtest', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(req),
+    signal,
+  })
+  if (!res.ok) throw new Error(await parseError(res))
+  return res.json()
+}

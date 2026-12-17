@@ -1,0 +1,14 @@
+services:
+  backtest:
+    build: .
+    image: backtest:latest
+    ports:
+      - "8000:8000"
+    volumes:
+      - backtest-data:/data # price & symbol cache survives restarts
+    environment:
+      BT_PRICE_TTL_HOURS: "12"
+    restart: unless-stopped
+
+volumes:
+  backtest-data:

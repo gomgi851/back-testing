@@ -1,0 +1,118 @@
+"""FastAPI application: JSON API under /api, built frontend served at /."""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import config
+from .data import prices
+from .data.symbols import symbol_index
+from .engine.backtest import BacktestError, run_backtest
+from .schemas import BENCHMARKS, BacktestRequest
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("backtest")
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Load the symbol list in the background so startup is instant.
+    threading.Thread(target=symbol_index.ensure_loaded, name="symbols", daemon=True).start()
+    yield
+
+
+app = FastAPI(
+    title="Backtest", version="1.0.0", docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan
+)
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_error(_, exc: RequestValidationError):
+    msgs = []
+    for e in exc.errors():
+        msg = str(e.get("msg", ""))
+        msgs.append(msg.removeprefix("Value error, "))
+    return JSONResponse(status_code=422, content={"detail": " / ".join(dict.fromkeys(msgs))})
+
+
+@app.get("/api/health")
+def health() -> dict:
+    return {"status": "ok", "symbols": len(symbol_index), "symbols_source": symbol_index.loaded_from}
+
+
+@app.get("/api/search")
+def search(q: str = Query(min_length=1, max_length=50), limit: int = Query(20, ge=1, le=50)) -> list[dict]:
+    return [s.to_dict() for s in symbol_index.search(q, limit)]
+
+
+@app.get("/api/benchmarks")
+def benchmarks() -> list[dict]:
+    return [{"symbol": k, "name": v} for k, v in BENCHMARKS.items()]
+
+
+@app.get("/api/symbol/{symbol}")
+def symbol_info(symbol: str) -> dict:
+    """Validate a symbol and report the date range of its data."""
+    sym = symbol_index.resolve(symbol)
+    if prices.currency_of(sym) is None:
+        raise HTTPException(400, "한국(.KS/.KQ)과 미국 종목만 지원합니다.")
+    try:
+        h = prices.get_history(sym)
+    except prices.DataNotFound:
+        raise HTTPException(404, f"'{symbol}' 종목의 데이터를 찾을 수 없습니다.")
+    info = symbol_index.get(sym)
+    return {
+        "symbol": sym,
+        "name": info.name if info else sym,
+        "market": info.market if info else None,
+        "currency": prices.currency_of(sym),
+        "data_start": h.df.index[0].strftime("%Y-%m-%d"),
+        "data_end": h.df.index[-1].strftime("%Y-%m-%d"),
+    }
+
+
+@app.post("/api/backtest")
+def backtest(req: BacktestRequest) -> dict:
+    for p in req.portfolios:
+        for a in p.allocations:
+            a.symbol = symbol_index.resolve(a.symbol)
+
+    def lookup(s: str) -> str | None:
+        info = symbol_index.get(s)
+        return (info.alias or info.name) if info else None  # Korean alias (애플) when we have one
+
+    t0 = time.perf_counter()
+    try:
+        result = run_backtest(req, prices.get_many, lookup)
+    except BacktestError as e:
+        raise HTTPException(400, str(e))
+    log.info("backtest done in %.2fs", time.perf_counter() - t0)
+    return result
+
+
+# --------------------------------------------------------------------------- #
+# Frontend (single page app)
+# --------------------------------------------------------------------------- #
+
+if config.STATIC_DIR.is_dir():
+    assets_dir = config.STATIC_DIR / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(404)
+        f = (config.STATIC_DIR / path).resolve()
+        if path and f.is_file() and config.STATIC_DIR.resolve() in f.parents:
+            return FileResponse(f)
+        return FileResponse(config.STATIC_DIR / "index.html")
