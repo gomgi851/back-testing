@@ -1,12 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 import { runBacktest, type BacktestResult } from './api'
-import { PRESETS, fromPreset, loadInitialConfig, saveConfig, shareUrl, toRequest, type Config } from './config'
+import {
+  MAX_ASSETS,
+  PRESETS,
+  equalWeights,
+  fromPreset,
+  loadInitialConfig,
+  newId,
+  saveConfig,
+  shareUrl,
+  toRequest,
+  type Config,
+} from './config'
 import Builder from './components/Builder'
 import Results from './components/Results'
 import BuybackPage from './pages/BuybackPage'
 import DividendsPage from './pages/DividendsPage'
 import RankingPage from './pages/RankingPage'
-import { PAGES, navigate, useRoute, type Page } from './router'
+import { PAGES, navigate, onBacktestLoad, useRoute, type Page } from './router'
 import { theme } from './theme'
 
 const initial = loadInitialConfig()
@@ -58,6 +69,27 @@ export default function App() {
   }, [])
 
   useEffect(() => void saveConfig(cfg, false), [cfg])
+
+  // other pages hand over a stock list ("이 종목들로 백테스트")
+  const cfgRef = useRef(cfg)
+  cfgRef.current = cfg
+  const runRef = useRef(run)
+  runRef.current = run
+  useEffect(
+    () =>
+      onBacktestLoad((load) => {
+        const pf = equalWeights({
+          id: newId(),
+          name: load.name,
+          assets: load.assets.slice(0, MAX_ASSETS).map((x) => ({ id: newId(), ...x, weight: '' })),
+        })
+        const c: Config = { ...cfgRef.current, portfolios: [pf], ...(load.start ? { start: load.start, end: '' } : {}) }
+        setCfg(c)
+        setResult(null)
+        runRef.current(c)
+      }),
+    [],
+  )
 
   const share = async () => {
     try {

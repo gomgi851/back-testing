@@ -27,6 +27,7 @@ export default function BuybackPage({ active, t }: { active: boolean; t: ChartTh
           add(s)
         }}
         onRemove={remove}
+        backtestName="주주환원 조회 종목"
       />
       {symbols.length ? (
         active && <ShareholderReturnPanel symbols={symbols} names={names} t={t} onNames={(n) => setNames((x) => ({ ...n, ...x }))} />

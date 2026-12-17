@@ -66,6 +66,7 @@ export default function DividendsPage({ active, t }: { active: boolean; t: Chart
           setSel(s)
         }}
         onRemove={remove}
+        backtestName="배당 조회 종목"
       />
 
       {error && <p className="run-error">{error}</p>}

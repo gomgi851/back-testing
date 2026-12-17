@@ -25,10 +25,21 @@ from .schemas import BENCHMARKS, BacktestRequest
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("backtest")
 
+def _prewarm_ranking() -> None:
+    """Fill the cache for the ranking page's default period (last 5 years, both markets)."""
+    try:
+        year = time.localtime().tm_year
+        kr_returns.status(year - 5, year, list(kr_returns.MARKETS))
+    except Exception as e:  # never let a warm-up problem affect the server
+        log.warning("ranking warm-up failed: %s", e)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     # Load the symbol list in the background so startup is instant.
     threading.Thread(target=symbol_index.ensure_loaded, name="symbols", daemon=True).start()
+    if config.PREWARM_RANKING:
+        threading.Thread(target=_prewarm_ranking, name="ranking", daemon=True).start()
     yield
 
 

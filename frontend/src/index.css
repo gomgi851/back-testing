@@ -2406,3 +2406,65 @@ body {
     width: 100%;
   }
 }
+.ghost-btn.accent {
+  color: var(--accent);
+  border-color: rgba(255, 176, 32, 0.45);
+}
+.ghost-btn.accent:hover {
+  background: rgba(255, 176, 32, 0.08);
+}
+.chips-list li:not(.stock-chip) {
+  display: flex;
+  align-items: center;
+  margin-left: 4px;
+}
+.chips-list li .ghost-btn.sm {
+  padding: 5px 12px;
+  border-radius: 999px;
+}
+.rank-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.top-n {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.top-n select {
+  height: 26px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  padding: 0 6px;
+}
+.sort-btn {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.sort-btn span {
+  font-size: 10px;
+  color: var(--text-3);
+  opacity: 0.6;
+}
+.sort-btn:hover,
+.sort-btn.on {
+  color: var(--accent);
+}
+.sort-btn.on span {
+  color: var(--accent);
+  opacity: 1;
+}

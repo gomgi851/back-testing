@@ -12,7 +12,7 @@ import { krYearlyOption } from '../charts'
 import EChart from '../components/EChart'
 import { Panel } from '../components/Panel'
 import { moneyKo, moneyShort, pct } from '../format'
-import { navigate } from '../router'
+import { navigate, sendToBacktest } from '../router'
 import type { ChartTheme } from '../theme'
 
 const THIS_YEAR = new Date().getFullYear()
@@ -38,7 +38,11 @@ type Settings = { market: MarketSel; start: number; end: number; sort: SortKey }
 function loadSettings(): Settings {
   const d: Settings = { market: 'all', start: THIS_YEAR - 5, end: THIS_YEAR, sort: 'score' }
   try {
-    const s = JSON.parse(localStorage.getItem(STORE) || 'null')
+    const q = new URLSearchParams(location.pathname.startsWith('/ranking') ? location.search : '')
+    const fromUrl = q.has('from') || q.has('m') || q.has('sort')
+      ? { market: q.get('m') ?? d.market, start: Number(q.get('from')) || d.start, end: Number(q.get('to')) || d.end, sort: q.get('sort') ?? d.sort }
+      : null
+    const s = fromUrl ?? JSON.parse(localStorage.getItem(STORE) || 'null')
     if (s && typeof s === 'object') {
       const ok = (y: unknown) => typeof y === 'number' && y >= FIRST_YEAR && y <= THIS_YEAR
       return {
@@ -70,7 +74,12 @@ export default function RankingPage({ active, t }: { active: boolean; t: ChartTh
     } catch {
       /* ignore */
     }
-  }, [cfg])
+    if (active) {
+      const q = `?m=${cfg.market}&from=${cfg.start}&to=${cfg.end}&sort=${cfg.sort}`
+      if (location.search !== q) history.replaceState(null, '', location.pathname + q)
+    }
+  }, [cfg, active])
+  const [topN, setTopN] = useState(10)
 
   const markets: KrMarket[] = cfg.market === 'all' ? ['kospi', 'kosdaq'] : [cfg.market]
   const reqKey = `${cfg.start}-${cfg.end}-${markets.join(',')}`
@@ -226,9 +235,37 @@ export default function RankingPage({ active, t }: { active: boolean; t: ChartTh
           <Panel
             title="주주환원 순위"
             aside={
-              <span className="panel-aside">
-                {ready.refreshing ? '최신 데이터로 갱신 중 · ' : ''}
-                {rows.length.toLocaleString()}곳
+              <span className="rank-tools">
+                <span className="panel-aside">
+                  {ready.refreshing ? '최신 데이터로 갱신 중 · ' : ''}
+                  {rows.length.toLocaleString()}곳
+                </span>
+                <button type="button" className="ghost-btn sm" onClick={() => downloadCsv(rows, ready.start, ready.end)} disabled={!rows.length}>
+                  CSV
+                </button>
+                <span className="top-n">
+                  <select value={topN} onChange={(e) => setTopN(Number(e.target.value))} aria-label="백테스트할 종목 수">
+                    {[5, 10, 15, 20, 25].map((n) => (
+                      <option key={n} value={n}>
+                        상위 {n}개
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="ghost-btn sm accent"
+                    disabled={!rows.length}
+                    onClick={() =>
+                      sendToBacktest({
+                        name: `주주환원 ${SORTS.find(([k]) => k === cfg.sort)?.[1]} 상위 ${Math.min(topN, rows.length)}`,
+                        assets: rows.slice(0, topN).map(toAsset),
+                        start: `${ready.start}-01-01`,
+                      })
+                    }
+                  >
+                    균등 백테스트 →
+                  </button>
+                </span>
               </span>
             }
             note={`점수 = 평균 환원수익률^0.4 × 지속성^0.3 × 환원 성장^0.2 × 재무건전성^0.1 × 자사주 승수 × 분기배당 가점. 환원수익률은 해마다 (자사주 매입 + 배당) ÷ 현재 시가총액이며, ${
@@ -241,14 +278,31 @@ export default function RankingPage({ active, t }: { active: boolean; t: ChartTh
                   <tr>
                     <th scope="col">순위</th>
                     <th scope="col">회사</th>
-                    <th scope="col">스코어</th>
-                    <th scope="col">평균 환원수익률</th>
-                    <th scope="col">총 환원</th>
-                    <th scope="col">자사주 매입</th>
-                    <th scope="col">배당</th>
-                    <th scope="col">자사주 비중</th>
-                    <th scope="col">매입 공시</th>
-                    <th scope="col">시가총액</th>
+                    {(
+                      [
+                        ['score', '스코어'],
+                        ['avg_tsy', '평균 환원수익률'],
+                        ['total', '총 환원'],
+                        ['buyback', '자사주 매입'],
+                        ['dividend', '배당'],
+                        ['buyback_share', '자사주 비중'],
+                        [null, '매입 공시'],
+                        ['market_cap', '시가총액'],
+                      ] as [SortKey | null, string][]
+                    ).map(([k, label]) =>
+                      k ? (
+                        <th key={label} scope="col" aria-sort={cfg.sort === k ? 'descending' : 'none'}>
+                          <button type="button" className={`sort-btn ${cfg.sort === k ? 'on' : ''}`} onClick={() => set({ sort: k })}>
+                            {label}
+                            <span aria-hidden>{cfg.sort === k ? '▼' : '↕'}</span>
+                          </button>
+                        </th>
+                      ) : (
+                        <th key={label} scope="col">
+                          {label}
+                        </th>
+                      ),
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -410,6 +464,13 @@ function CompanyDetail({
           <button type="button" className="ghost-btn" onClick={() => navigate('/buyback', `?add=${c.symbol}`)}>
             주주환원·자사주 →
           </button>
+          <button
+            type="button"
+            className="ghost-btn"
+            onClick={() => sendToBacktest({ name: c.name, assets: [toAsset(c)], start: `${start}-01-01` })}
+          >
+            {start}년부터 백테스트 →
+          </button>
         </div>
       </div>
 
@@ -507,4 +568,26 @@ function CompanyDetail({
       )}
     </div>
   )
+}
+
+const toAsset = (c: KrCompany) => ({ symbol: c.symbol, name: c.name, tag: MARKET_LABEL[c.market] })
+
+function downloadCsv(rows: KrCompany[], start: number, end: number) {
+  const head = ['순위', '회사', '종목코드', '시장', '주주환원스코어', '평균 환원수익률(%)', '총 환원(원)', '자사주 매입(원)', '배당(원)',
+    '자사주 비중(%)', '매입 공시(건)', '직접', '신탁', '시가총액(원)', '지속성', '환원 성장 점수', '재무건전성', '분기배당 가점']
+  const num = (v: number, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : '')
+  const lines = rows.map((c) =>
+    [c.rank, c.name, c.code, MARKET_LABEL[c.market], num(c.score * 100, 1), num(c.avg_tsy * 100), Math.round(c.total),
+      Math.round(c.buyback), Math.round(c.dividend), num(c.buyback_share * 100, 1), c.buyback_count, c.direct_count,
+      c.trust_count, Math.round(c.market_cap), num(c.persistence), num(c.cagr_score), num(c.health), num(c.quarterly_bonus)]
+      .map((v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v)))
+      .join(','),
+  )
+  const blob = new Blob(['\ufeff' + [head.join(','), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `주주환원랭킹_${start}-${end}.csv`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

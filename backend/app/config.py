@@ -24,3 +24,7 @@ MAX_BENCHMARKS = 5
 
 # Set BT_SKIP_SYMBOL_REFRESH=1 to avoid network calls for the symbol list (tests).
 SKIP_SYMBOL_REFRESH = os.environ.get("BT_SKIP_SYMBOL_REFRESH") == "1"
+
+# Collect the default Korean shareholder-return ranking (last 5 years) in the background at
+# startup so the ranking page opens instantly. Set BT_PREWARM_RANKING=0 to turn it off.
+PREWARM_RANKING = os.environ.get("BT_PREWARM_RANKING", "1") == "1"

@@ -33,3 +33,23 @@ export function useRoute(): Page {
   }, [])
   return page
 }
+
+export type BacktestLoad = {
+  name: string
+  assets: { symbol: string; name: string; tag: string }[]
+  start?: string // YYYY-MM-DD
+}
+
+const LOAD_EVENT = 'app:backtest-load'
+
+/** Open the backtest page with these stocks at equal weights and run it. */
+export function sendToBacktest(load: BacktestLoad) {
+  navigate('/')
+  window.dispatchEvent(new CustomEvent<BacktestLoad>(LOAD_EVENT, { detail: load }))
+}
+
+export function onBacktestLoad(fn: (load: BacktestLoad) => void): () => void {
+  const h = (e: Event) => fn((e as CustomEvent<BacktestLoad>).detail)
+  window.addEventListener(LOAD_EVENT, h)
+  return () => window.removeEventListener(LOAD_EVENT, h)
+}

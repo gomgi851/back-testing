@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { sendToBacktest } from '../router'
 import SymbolSearch from './SymbolSearch'
 
 const MAX = 12
@@ -67,13 +68,17 @@ export default function StockPicker({
   onAdd,
   onRemove,
   max,
+  backtestName,
 }: {
   symbols: string[]
   names: Record<string, string>
   onAdd: (symbol: string, name: string) => void
   onRemove: (symbol: string) => void
   max: number
+  /** shows "이 종목들로 백테스트" with this portfolio name */
+  backtestName?: string
 }) {
+  const label = (s: string) => names[s] ?? s.replace(/\.(KS|KQ)$/, '')
   return (
     <div className="picker">
       <SymbolSearch
@@ -85,14 +90,37 @@ export default function StockPicker({
         <ul className="chips-list" aria-label="조회 중인 종목">
           {symbols.map((s) => (
             <li key={s} className="stock-chip">
-              <span>{names[s] ?? s.replace(/\.(KS|KQ)$/, '')}</span>
+              <span>{label(s)}</span>
               <button type="button" aria-label={`${names[s] ?? s} 빼기`} onClick={() => onRemove(s)}>
                 ×
               </button>
             </li>
           ))}
+          {backtestName && (
+            <li>
+              <button
+                type="button"
+                className="ghost-btn sm accent"
+                onClick={() =>
+                  sendToBacktest({
+                    name: backtestName,
+                    assets: symbols.map((s) => ({ symbol: s, name: label(s), tag: tagOf(s) })),
+                  })
+                }
+              >
+                이 종목들로 균등 백테스트 →
+              </button>
+            </li>
+          )}
         </ul>
       )}
     </div>
   )
+}
+
+/** Badge for a symbol when no search result is at hand. */
+export function tagOf(symbol: string): string {
+  if (symbol.endsWith('.KS')) return '코스피'
+  if (symbol.endsWith('.KQ')) return '코스닥'
+  return '미국'
 }
