@@ -1843,3 +1843,168 @@ body {
 .tbl.ledger thead th:nth-child(2) {
   text-align: left;
 }
+
+/* ==========================================================================
+   Dividend tab
+   ========================================================================== */
+.div-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+  overflow: hidden;
+  position: relative;
+}
+.div-kpis::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--pf);
+}
+.div-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 16px 20px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.div-kpi:nth-child(3n) {
+  border-right: 0;
+}
+.div-kpi:nth-last-child(-n + 3) {
+  border-bottom: 0;
+}
+.div-kpi-label {
+  font-size: 13px;
+  color: var(--text-3);
+}
+.div-kpi-value {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.div-kpi-sub {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+@media (max-width: 760px) {
+  .div-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .div-kpi:nth-child(3n) {
+    border-right: 1px solid var(--line);
+  }
+  .div-kpi:nth-child(2n) {
+    border-right: 0;
+  }
+  .div-kpi:nth-last-child(-n + 3) {
+    border-bottom: 1px solid var(--line);
+  }
+  .div-kpi:nth-last-child(-n + 2) {
+    border-bottom: 0;
+  }
+  .div-kpi-value {
+    font-size: 18px;
+  }
+}
+
+.panel-aside {
+  font-size: 13px;
+  color: var(--text-3);
+}
+.panel-aside b {
+  color: var(--accent);
+  margin-left: 4px;
+}
+.yoc-tbl {
+  margin-top: 8px;
+}
+.yoc-tbl th,
+.yoc-tbl td {
+  padding: 7px 10px;
+  font-size: 12.5px;
+}
+.yoc-tbl tbody th {
+  color: var(--text-3);
+  font-weight: 600;
+}
+
+.div-heat td {
+  font-size: 11.5px;
+  color: var(--text);
+}
+.div-heat tfoot th,
+.div-heat tfoot td {
+  color: var(--text-3);
+  font-size: 12px;
+  border-top: 1px solid var(--line-2);
+}
+
+.div-stock-tbl td small,
+.sr-tbl td small {
+  font-size: 11.5px;
+}
+.freq {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--panel-3);
+  color: var(--text-2);
+  font-size: 12px;
+}
+.hint-badge {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+.cut {
+  display: block;
+  color: var(--down);
+}
+.share {
+  color: var(--text-3);
+}
+.accent-text {
+  color: var(--accent) !important;
+}
+.tbl tbody tr.focus {
+  background: var(--panel-3);
+}
+.pad {
+  padding: 28px 12px;
+}
+
+.sub-chart {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+.sub-chart-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.sub-chart-head h4 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.sub-chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 0 24px;
+}

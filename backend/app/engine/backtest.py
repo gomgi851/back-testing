@@ -23,6 +23,7 @@ import pandas as pd
 
 from ..data.prices import FX_SYMBOL, DataNotFound, PriceHistory, clean_spikes, currency_of
 from ..schemas import BENCHMARKS, BacktestRequest
+from . import dividends as DV
 from . import metrics as M
 
 
@@ -61,6 +62,7 @@ class SimResult:
     cash_flow: np.ndarray  # external contributions per day
     dividends: np.ndarray  # dividend cash received per day
     final_weights: np.ndarray
+    final_shares: np.ndarray
     # (day index, asset index, split-adjusted shares held, cash received in base currency)
     events: list[tuple[int, int, float, float]] | None = None
 
@@ -115,7 +117,7 @@ def simulate(
 
     holdings = shares * prices[-1]
     hv = holdings.sum()
-    return SimResult(value, cash_flow, div_cash, holdings / hv if hv > 0 else weights, events)
+    return SimResult(value, cash_flow, div_cash, holdings / hv if hv > 0 else weights, shares, events)
 
 
 # --------------------------------------------------------------------------- #
@@ -259,10 +261,22 @@ def run_backtest(
     contribution = req.contribution_amount if req.contribution_frequency != "none" else 0.0
     no_flags = np.zeros(len(calendar), dtype=bool)
 
-    def run(symbols: list[str], w: np.ndarray, rebal: np.ndarray, record: bool = False) -> SimResult:
+    def run(
+        symbols: list[str], w: np.ndarray, rebal: np.ndarray, record: bool = False, reinv: bool | None = None
+    ) -> SimResult:
         P = np.column_stack([price_base[s] for s in symbols])
         D = np.column_stack([div_base[s] for s in symbols])
-        return simulate(P, D, w, req.initial_amount, contribution, contrib_flags, rebal, reinvest, record)
+        mode = reinvest if reinv is None else reinv
+        return simulate(P, D, w, req.initial_amount, contribution, contrib_flags, rebal, mode, record)
+
+    # per-stock dividend profile (full history up to the end date, local currency)
+    profiles = {s: DV.asset_profile(hist[s].df, end) for s in asset_symbols}
+
+    def ttm_base(s: str) -> float:
+        v = profiles[s]["ttm_dps"]
+        if currencies[s] == base or fx is None:
+            return v
+        return v * fx[-1] if base == "KRW" else v / fx[-1]
 
     def ledger(symbols: list[str], res: SimResult) -> list[dict]:
         out = []
@@ -297,6 +311,7 @@ def run_backtest(
         holdings: list[dict] | None,
         note: str | None,
         div_ledger: list[dict] | None = None,
+        div_stats: dict | None = None,
     ):
         nonlocal cash_flow_any
         st = M.compute(calendar, res.value, res.cash_flow, res.dividends)
@@ -316,6 +331,7 @@ def run_backtest(
                 "drawdowns": st["drawdowns"],
                 "dividends_by_year": {str(y): float(v) for y, v in div_by_year.items() if v > 0},
                 "dividend_ledger": div_ledger,
+                "dividend_stats": div_stats,
             }
         )
         ts_values[key] = np.round(res.value, 2).tolist()
@@ -336,7 +352,23 @@ def run_backtest(
             }
             for j, s in enumerate(syms)
         ]
-        add_series(f"p{i + 1}", pname, "portfolio", res, holdings, None, ledger(syms, res))
+        led = ledger(syms, res)
+        stats = DV.portfolio_stats(
+            calendar,
+            res.value,
+            res.cash_flow,
+            res.dividends,
+            syms,
+            res.final_shares,
+            np.array([ttm_base(s) for s in syms]),
+            led,
+        )
+        # the same portfolio with the other dividend mode, to show what reinvesting is worth
+        alt = run(syms, w, rebal_flags, reinv=not reinvest)
+        stats["alt_mode"] = "cash" if reinvest else "reinvest"
+        stats["alt_final_value"] = float(alt.value[-1])
+        stats["alt_total"] = float(alt.dividends.sum())
+        add_series(f"p{i + 1}", pname, "portfolio", res, holdings, None, led, stats)
 
     for b in req.benchmarks:
         res = run([b], np.array([1.0]), no_flags)
@@ -375,6 +407,7 @@ def run_backtest(
                 "splits": [
                     {"date": _fmt(d), "ratio": float(r)} for d, r in splits["split"].items()
                 ],
+                "dividend_profile": profiles[s],
                 "recent_dividends": [
                     {"date": _fmt(d), "amount": float(v)} for d, v in divs["dividend"].tail(8).items()
                 ][::-1],

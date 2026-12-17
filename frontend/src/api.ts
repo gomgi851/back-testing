@@ -63,6 +63,67 @@ export type SeriesResult = {
   drawdowns: DrawdownEpisode[]
   dividends_by_year: Record<string, number>
   dividend_ledger: DividendEvent[] | null
+  dividend_stats: DividendStats | null
+}
+
+export type DividendStats = {
+  total: number
+  invested: number
+  ttm: number
+  ttm_monthly_avg: number
+  forward_annual: number
+  forward_yield: number | null
+  ttm_yield: number | null
+  yoc_ttm: number | null
+  payback: number | null
+  monthly: Record<string, number> // YYYY-MM -> received (base currency)
+  yoc_by_year: Record<string, number>
+  by_symbol: { symbol: string; received: number; share: number; forward_annual: number }[]
+  alt_mode: 'cash' | 'reinvest'
+  alt_final_value: number
+  alt_total: number
+}
+
+export type DividendProfile = {
+  frequency: string
+  payments_last_year: number
+  last_full_year: number | null
+  ttm_dps: number
+  current_yield: number | null
+  avg_yield_5y: number | null
+  growth_5y: number | null
+  growth_10y: number | null
+  increase_streak: number
+  no_cut_streak: number
+  cuts_10y: number
+  annual_dps: Record<string, number>
+  annual_yield: Record<string, number>
+  pays_dividends: boolean
+}
+
+export type Fundamentals = {
+  symbol: string
+  quote_type: string | null
+  currency: Currency | string | null
+  market_cap: number | null
+  payout_ratio: number | null
+  available: boolean
+  error?: string
+  latest_year?: number
+  buybacks?: number
+  dividends_paid?: number
+  buyback_yield?: number | null
+  dividend_yield_cf?: number | null
+  shareholder_yield?: number | null
+  buyback_share?: number | null
+  total_payout_ratio?: number | null
+  buyback_yield_3y?: number | null
+  annual?: { year: number; buybacks: number | null; dividends_paid: number | null; issuance: number | null; net_income: number | null }[]
+  shares_by_year?: Record<string, number>
+  shares_change_1y?: number | null
+  shares_cagr_3y?: number | null
+  shares_cagr_5y?: number | null
+  shares_last_year?: number
 }
 
 export type AssetStat = {
@@ -80,6 +141,7 @@ export type AssetStat = {
   dividend_count: number
   dividends_per_share: number
   splits: { date: string; ratio: number }[]
+  dividend_profile: DividendProfile
   recent_dividends: { date: string; amount: number }[]
 }
 
@@ -143,4 +205,10 @@ export async function runBacktest(req: BacktestRequest, signal?: AbortSignal): P
   })
   if (!res.ok) throw new Error(await parseError(res))
   return res.json()
+}
+
+export async function fetchFundamentals(symbols: string[], signal?: AbortSignal): Promise<Record<string, Fundamentals>> {
+  const res = await fetch(`/api/fundamentals?symbols=${encodeURIComponent(symbols.join(','))}`, { signal })
+  if (!res.ok) throw new Error(await parseError(res))
+  return (await res.json()).items
 }

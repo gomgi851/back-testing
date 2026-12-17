@@ -1,9 +1,11 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { BacktestResult, SeriesResult } from '../api'
-import { annualOption, dividendOption, drawdownOption, growthOption, seriesColor } from '../charts'
+import { annualOption, drawdownOption, growthOption, seriesColor } from '../charts'
 import { days, money, moneyKo, num, pct, REBALANCE_LABEL, type Currency } from '../format'
 import type { ChartTheme } from '../theme'
 import EChart from './EChart'
+import DividendTab from './Dividends'
+import { Panel, pfVar } from './Panel'
 
 type Props = { result: BacktestResult; theme: ChartTheme; onShare: () => void; shared: boolean }
 
@@ -16,7 +18,6 @@ const TABS: [Tab, string][] = [
   ['assets', '종목 구성'],
 ]
 
-const pfVar = (color: string) => ({ '--pf': color }) as CSSProperties
 
 export default function Results({ result: r, theme: t, onShare, shared }: Props) {
   const ccy = r.meta.base_currency as Currency
@@ -264,19 +265,6 @@ function Insight({ ports, benches }: { ports: SeriesResult[]; benches: SeriesRes
   )
 }
 
-function Panel({ title, aside, children, note }: { title: string; aside?: ReactNode; children: ReactNode; note?: ReactNode }) {
-  return (
-    <section className="panel">
-      <div className="panel-head">
-        <h3>{title}</h3>
-        {aside}
-      </div>
-      {children}
-      {note && <p className="note">{note}</p>}
-    </section>
-  )
-}
-
 function Seg<T extends string>({
   value,
   options,
@@ -397,189 +385,6 @@ function RiskTab({ r, t }: { r: BacktestResult; t: ChartTheme }) {
         <DrawdownTable s={s} />
       </Panel>
     </>
-  )
-}
-
-function DividendTab({ r, t, ccy }: { r: BacktestResult; t: ChartTheme; ccy: Currency }) {
-  const ports = r.series.filter((s) => s.kind === 'portfolio')
-  const has = ports.some((s) => Object.keys(s.dividends_by_year).length > 0)
-  const opt = useMemo(() => dividendOption(r, t), [r, t])
-  if (!has) return <div className="panel empty-panel">이 기간에 받은 배당금이 없어요.</div>
-  return (
-    <>
-      <div className="div-tiles">
-        {ports.map((s) => {
-          const years = Object.keys(s.dividends_by_year).sort()
-          const last = years.length > 1 ? years[years.length - 2] : years[0] // last full year
-          return (
-            <div key={s.key} className="div-tile" style={pfVar(seriesColor(s, t))}>
-              <span className="div-name">
-                <span className="pf-dot" aria-hidden />
-                {s.name}
-              </span>
-              <span className="div-total">{moneyKo(s.metrics.total_dividends ?? 0, ccy)}</span>
-              <span className="muted">
-                누적 배당{last ? ` · ${last}년 ${moneyKo(s.dividends_by_year[last] ?? 0, ccy)}` : ''}
-              </span>
-            </div>
-          )
-        })}
-      </div>
-      <Panel
-        title="연도별 배당금 수령액"
-        note={`배당락일 기준 보유 수량 × 주당 배당금(${ccy === 'KRW' ? '원화' : '달러'} 환산). ${
-          r.meta.dividends === 'reinvest' ? '받은 즉시 같은 종목에 재투자했어요.' : '재투자하지 않고 현금으로 보유했어요.'
-        }`}
-      >
-        <EChart option={opt} height={300} ariaLabel="연도별 배당금 차트" />
-      </Panel>
-      <DividendLedger r={r} ports={ports} ccy={ccy} t={t} />
-    </>
-  )
-}
-
-const PAGE = 50
-
-function fmtLocal(v: number, c: Currency, perShare = false) {
-  if (c === 'KRW') return `${(perShare ? +v.toFixed(2) : Math.round(v)).toLocaleString('ko-KR')}원`
-  return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: perShare ? 4 : 2 })
-}
-
-function DividendLedger({
-  r,
-  ports,
-  ccy,
-  t,
-}: {
-  r: BacktestResult
-  ports: SeriesResult[]
-  ccy: Currency
-  t: ChartTheme
-}) {
-  const [pk, setPk] = useState(ports[0].key)
-  const [sym, setSym] = useState('')
-  const [year, setYear] = useState('')
-  const [limit, setLimit] = useState(PAGE)
-  const port = ports.find((s) => s.key === pk) ?? ports[0]
-  const all = port.dividend_ledger ?? []
-  const names = useMemo(() => Object.fromEntries(r.assets.map((a) => [a.symbol, a.name])), [r.assets])
-  const symbols = useMemo(() => Array.from(new Set(all.map((x) => x.symbol))), [all])
-  const years = useMemo(() => Array.from(new Set(all.map((x) => x.date.slice(0, 4)))), [all])
-  const rows = all.filter((x) => (!sym || x.symbol === sym) && (!year || x.date.startsWith(year)))
-  const total = rows.reduce((a, x) => a + x.amount, 0)
-  const showBase = rows.some((x) => x.currency !== ccy)
-
-  const reset = (fn: () => void) => {
-    fn()
-    setLimit(PAGE)
-  }
-
-  const exportCsv = () => {
-    const head = ['지급일(배당락일)', '종목', '코드', '통화', '주당 배당금', '보유 주수', '받은 금액(현지)', `받은 금액(${ccy})`]
-    const lines = rows.map((x) =>
-      [x.date, names[x.symbol] ?? x.symbol, x.symbol, x.currency, x.dps, x.shares, x.amount_local, x.amount].join(','),
-    )
-    const blob = new Blob(['\ufeff' + [head.join(','), ...lines].join('\n')], { type: 'text/csv;charset=utf-8' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `dividends_${port.name}.csv`
-    a.click()
-    URL.revokeObjectURL(a.href)
-  }
-
-  return (
-    <Panel
-      title="배당 지급 내역"
-      aside={
-        <div className="ledger-filters">
-          {ports.length > 1 && (
-            <select className="select-sm" value={pk} aria-label="포트폴리오" onChange={(e) => reset(() => setPk(e.target.value))}>
-              {ports.map((s) => (
-                <option key={s.key} value={s.key}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          )}
-          <select className="select-sm" value={sym} aria-label="종목" onChange={(e) => reset(() => setSym(e.target.value))}>
-            <option value="">전체 종목</option>
-            {symbols.map((s) => (
-              <option key={s} value={s}>
-                {names[s] ?? s}
-              </option>
-            ))}
-          </select>
-          <select className="select-sm" value={year} aria-label="연도" onChange={(e) => reset(() => setYear(e.target.value))}>
-            <option value="">전체 기간</option>
-            {years.map((y) => (
-              <option key={y} value={y}>
-                {y}년
-              </option>
-            ))}
-          </select>
-          <button type="button" className="ghost-btn sm" onClick={exportCsv} disabled={!rows.length}>
-            CSV ↓
-          </button>
-        </div>
-      }
-      note={
-        <>
-          지급일은 배당락일 기준이에요(실제 입금은 보통 몇 주 뒤). 주당 배당금과 보유 주수는 그 당시 기준(이후 분할·병합
-          되돌림)이며, 소수점 매수를 가정해요.
-          {r.meta.dividends === 'reinvest' && ' 받은 배당은 같은 종목에 재투자되어 이후 보유 주수가 늘어나요.'}
-          {showBase && ` 환산 금액은 배당락일 환율 기준이에요.`}
-        </>
-      }
-    >
-      <div className="ledger-summary" style={pfVar(seriesColor(port, t))}>
-        <span>
-          <b className="mono">{rows.length.toLocaleString()}</b>건
-        </span>
-        <span>
-          합계 <b className="mono">{money(total, ccy)}</b>
-        </span>
-      </div>
-      {rows.length === 0 ? (
-        <p className="muted center" style={{ padding: 24 }}>
-          해당 조건의 배당 내역이 없어요.
-        </p>
-      ) : (
-        <div className="table-wrap tall">
-          <table className="tbl ledger">
-            <thead>
-              <tr>
-                <th scope="col">지급일</th>
-                <th scope="col">종목</th>
-                <th scope="col">주당 배당금</th>
-                <th scope="col">보유 주수</th>
-                <th scope="col">받은 금액</th>
-                {showBase && <th scope="col">{ccy === 'KRW' ? '원화 환산' : '달러 환산'}</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.slice(0, limit).map((x, i) => (
-                <tr key={`${x.date}-${x.symbol}-${i}`}>
-                  <td>{x.date}</td>
-                  <th scope="row" className="ledger-name">
-                    {names[x.symbol] ?? x.symbol}
-                    <small>{x.symbol.replace(/\.(KS|KQ)$/, '')}</small>
-                  </th>
-                  <td>{fmtLocal(x.dps, x.currency, true)}</td>
-                  <td>{x.shares.toLocaleString('ko-KR', { maximumFractionDigits: 2 })}주</td>
-                  <td className="em">{fmtLocal(x.amount_local, x.currency)}</td>
-                  {showBase && <td>{x.currency === ccy ? '' : money(x.amount, ccy)}</td>}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {rows.length > limit && (
-        <button type="button" className="more-btn" onClick={() => setLimit((l) => l + PAGE * 2)}>
-          더 보기 ({(rows.length - limit).toLocaleString()}건 남음)
-        </button>
-      )}
-    </Panel>
   )
 }
 

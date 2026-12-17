@@ -1,4 +1,4 @@
-import type { BacktestResult, SeriesResult } from './api'
+import type { BacktestResult, DividendProfile, Fundamentals, SeriesResult } from './api'
 import type { EChartsOption } from './components/EChart'
 import { money, moneyShort, pct, type Currency } from './format'
 import type { ChartTheme } from './theme'
@@ -240,7 +240,7 @@ export function dividendOption(r: BacktestResult, t: ChartTheme): EChartsOption 
   return {
     ...base(t),
     grid: { left: 8, right: 56, top: 36, bottom: 28 },
-    legend: legend(t),
+    legend: { ...legend(t), itemHeight: 8, itemWidth: 12 },
     tooltip: {
       ...tooltip(t, shadowPointer),
       formatter: (ps: TipParam[]) => tipRows(ps, (v) => money(v, ccy), `${ps[0]?.axisValue} 배당금`),
@@ -255,5 +255,113 @@ export function dividendOption(r: BacktestResult, t: ChartTheme): EChartsOption 
       data: years.map((y) => bar(s.dividends_by_year[y] ?? 0)),
       itemStyle: { color: seriesColor(s, t) },
     })),
+  }
+}
+
+/** Per-share dividend by year for one stock (split-adjusted, local currency). Single series: no legend. */
+export function dpsOption(p: DividendProfile, ccy: Currency, color: string, t: ChartTheme): EChartsOption {
+  const years = Object.keys(p.annual_dps).sort()
+  const fmt = (v: number) => (ccy === 'KRW' ? `${Math.round(v).toLocaleString('ko-KR')}원` : `$${v.toFixed(2)}`)
+  return {
+    ...base(t),
+    grid: { left: 8, right: 56, top: 16, bottom: 28 },
+    tooltip: {
+      ...tooltip(t, shadowPointer),
+      formatter: (ps: TipParam[]) => {
+        const y = String(ps[0]?.axisValue)
+        const yld = p.annual_yield[y]
+        return (
+          `<div style="color:${t.accent};margin-bottom:4px">${y}년</div>` +
+          `<div>주당 배당금 <b>${fmt(p.annual_dps[y] ?? 0)}</b></div>` +
+          (yld != null ? `<div style="color:#aab0b9">연말 주가 대비 <b style="color:${t.text}">${pct(yld)}</b></div>` : '')
+        )
+      },
+    },
+    xAxis: xAxis(t, years, true),
+    yAxis: yAxis(t, (v) => (ccy === 'KRW' ? moneyShort(v, ccy) : `$${v}`)),
+    series: [
+      {
+        name: '주당 배당금',
+        type: 'bar',
+        barCategoryGap: '30%',
+        data: years.map((y) => bar(p.annual_dps[y])),
+        itemStyle: { color },
+      },
+    ],
+  }
+}
+
+/** Company-level cash returned to shareholders per fiscal year, with net income for scale. */
+export function payoutOption(f: Fundamentals, t: ChartTheme): EChartsOption {
+  const ccy = (f.currency === 'KRW' ? 'KRW' : 'USD') as Currency
+  const rows = [...(f.annual ?? [])].sort((a, b) => a.year - b.year)
+  const years = rows.map((r) => String(r.year))
+  const stack = (vals: (number | null)[], top: boolean) =>
+    vals.map((v) => (v == null ? null : { value: v, itemStyle: { borderRadius: top ? [3, 3, 0, 0] : 0 } }))
+  return {
+    ...base(t),
+    grid: { left: 8, right: 64, top: 36, bottom: 28 },
+    legend: { ...legend(t), itemHeight: 8, itemWidth: 12 },
+    tooltip: {
+      ...tooltip(t, shadowPointer),
+      formatter: (ps: TipParam[]) => tipRows(ps, (v) => moneyShort(v, ccy), `${ps[0]?.axisValue} 회계연도`),
+    },
+    xAxis: xAxis(t, years, true),
+    yAxis: yAxis(t, (v) => moneyShort(v, ccy)),
+    series: [
+      {
+        name: '현금배당',
+        type: 'bar',
+        stack: 'ret',
+        barWidth: '42%',
+        data: stack(rows.map((r) => r.dividends_paid), false),
+        itemStyle: { color: t.series[0], borderColor: t.surface, borderWidth: 1 },
+      },
+      {
+        name: '자사주 매입',
+        type: 'bar',
+        stack: 'ret',
+        data: stack(rows.map((r) => r.buybacks), true),
+        itemStyle: { color: t.series[2], borderColor: t.surface, borderWidth: 1 },
+      },
+      {
+        name: '순이익',
+        type: 'line',
+        data: rows.map((r) => r.net_income),
+        symbol: 'circle',
+        symbolSize: 8,
+        lineStyle: { width: 2, type: [5, 4] },
+        itemStyle: { color: t.neutral, borderColor: t.surface, borderWidth: 2 },
+      },
+    ],
+  }
+}
+
+/** Shares outstanding per year (split-adjusted). Single series: no legend. */
+export function sharesOption(f: Fundamentals, color: string, t: ChartTheme): EChartsOption {
+  const entries = Object.entries(f.shares_by_year ?? {}).sort()
+  const fmt = (v: number) =>
+    v >= 1e8 ? `${(v / 1e8).toFixed(v >= 1e10 ? 0 : 1)}억 주` : `${Math.round(v / 1e4).toLocaleString('ko-KR')}만 주`
+  return {
+    ...base(t),
+    grid: { left: 8, right: 72, top: 16, bottom: 28 },
+    tooltip: {
+      ...tooltip(t, crosshair(t)),
+      formatter: (ps: TipParam[]) =>
+        `<div style="color:${t.accent};margin-bottom:4px">${ps[0]?.axisValue}년 (연중 중앙값)</div><b>${fmt(Number(ps[0]?.value))}</b>`,
+    },
+    xAxis: xAxis(t, entries.map(([y]) => y)),
+    yAxis: yAxis(t, fmt, { scale: true }),
+    series: [
+      {
+        name: '발행주식 수',
+        type: 'line',
+        data: entries.map(([, v]) => v),
+        symbol: 'circle',
+        symbolSize: 8,
+        lineStyle: { width: 2 },
+        itemStyle: { color, borderColor: t.surface, borderWidth: 2 },
+      },
+    ],
   }
 }

@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config
-from .data import prices
+from .data import fundamentals, prices
 from .data.symbols import symbol_index
 from .engine.backtest import BacktestError, run_backtest
 from .schemas import BENCHMARKS, BacktestRequest
@@ -57,6 +57,18 @@ def search(q: str = Query(min_length=1, max_length=50), limit: int = Query(20, g
 @app.get("/api/benchmarks")
 def benchmarks() -> list[dict]:
     return [{"symbol": k, "name": v} for k, v in BENCHMARKS.items()]
+
+
+@app.get("/api/fundamentals")
+def get_fundamentals(symbols: str = Query(..., max_length=400, description="쉼표로 구분한 종목 코드")) -> dict:
+    """Shareholder-return data (dividends paid, buybacks, share count) per symbol."""
+    syms = list(dict.fromkeys(symbol_index.resolve(x) for x in symbols.split(",") if x.strip()))
+    if not syms:
+        raise HTTPException(400, "종목을 지정해 주세요.")
+    if len(syms) > config.MAX_ASSETS:
+        raise HTTPException(400, f"한 번에 최대 {config.MAX_ASSETS}개까지 조회할 수 있습니다.")
+    syms = [x for x in syms if prices.currency_of(x) is not None]
+    return {"items": fundamentals.get_many(syms)}
 
 
 @app.get("/api/symbol/{symbol}")
