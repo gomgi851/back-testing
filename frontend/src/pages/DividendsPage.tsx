@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { fetchDividends, type StockDividends } from '../api'
+import { fetchDividends, type DividendPayment, type StockDividends } from '../api'
 import { dividendCalendarOption, dpsOption, yieldHistoryOption } from '../charts'
 import EChart from '../components/EChart'
 import { fmtLocal, tone } from '../components/Dividends'
@@ -149,7 +149,15 @@ export default function DividendsPage({ active, t }: { active: boolean; t: Chart
                             <span className="freq">{p.frequency}</span>
                           </td>
                           <td>{fmtLocal(p.ttm_dps, c, true)}</td>
-                          <td className="em accent-text">{pct(p.current_yield)}</td>
+                          <td className="em accent-text">
+                            {pct(p.current_yield)}
+                            {recentFlagged(x) && (
+                              <small className="flag-warn" title="최근 12개월에 평소보다 큰 지급(특별배당 또는 데이터 오류)이 있어 수익률이 부풀려졌을 수 있어요.">
+                                {' '}
+                                ⚠
+                              </small>
+                            )}
+                          </td>
                           <td>{pct(p.avg_yield_5y)}</td>
                           <td className={tone(p.growth_5y)}>{pct(p.growth_5y, true)}</td>
                           <td className={tone(p.growth_10y)}>{pct(p.growth_10y, true)}</td>
@@ -230,7 +238,10 @@ function StockDetail({ x, t }: { x: StockDividends; t: ChartTheme }) {
               {hist.slice(0, limit).map((h) => (
                 <tr key={h.date}>
                   <td>{h.date}</td>
-                  <td className="em">{fmtLocal(h.dps, c, true)}</td>
+                  <td className="em">
+                    {h.flag && <FlagBadge h={h} />}
+                    {fmtLocal(h.dps, c, true)}
+                  </td>
                   {hasSplit && <td>{fmtLocal(h.dps_adj, c, true)}</td>}
                   <td>{pct(h.yield)}</td>
                 </tr>
@@ -250,6 +261,7 @@ function StockDetail({ x, t }: { x: StockDividends; t: ChartTheme }) {
 
 /** Expected dividend income per month if the amount is split equally across the stocks. */
 function DividendCalendar({ rows, invest, t }: { rows: StockDividends[]; invest: number; t: ChartTheme }) {
+  const [skipFlagged, setSkipFlagged] = useState(true)
   const { series, total, paying, months } = useMemo(() => {
     const valid = rows.filter((x) => x.profile && x.last_close && x.last_date)
     const each = valid.length ? invest / valid.length : 0
@@ -260,6 +272,7 @@ function DividendCalendar({ rows, invest, t }: { rows: StockDividends[]; invest:
       for (const h of x.history ?? []) {
         const d = new Date(h.date)
         if (d <= cutoff) break // newest first
+        if (skipFlagged && h.flag) continue
         values[d.getMonth()] += (each * h.dps_adj) / x.last_close!
       }
       return { name: x.name, values }
@@ -271,7 +284,8 @@ function DividendCalendar({ rows, invest, t }: { rows: StockDividends[]; invest:
       : shown
     const months = Array.from({ length: 12 }, (_, i) => series.reduce((a, s) => a + s.values[i], 0))
     return { series, total: months.reduce((a, v) => a + v, 0), paying: months.filter((v) => v > 0).length, months }
-  }, [rows, invest])
+  }, [rows, invest, skipFlagged])
+  const flaggedCount = useMemo(() => rows.reduce((a, x) => a + recentPayments(x).filter((h) => h.flag).length, 0), [rows])
   const option = useMemo(() => dividendCalendarOption(series, t), [series, t])
   const best = months.indexOf(Math.max(...months))
 
@@ -279,8 +293,16 @@ function DividendCalendar({ rows, invest, t }: { rows: StockDividends[]; invest:
     <Panel
       title="월별 배당 캘린더"
       aside={
-        <span className="panel-aside">
-          {moneyKo(invest, 'KRW')}을 {rows.length}종목에 똑같이 나눴을 때
+        <span className="rank-tools">
+          <span className="panel-aside">
+            {moneyKo(invest, 'KRW')}을 {rows.length}종목에 똑같이 나눴을 때
+          </span>
+          {flaggedCount > 0 && (
+            <label className="check" title="평소의 1.5배 이상인 지급(특별배당·데이터 오류 의심)">
+              <input type="checkbox" checked={skipFlagged} onChange={(e) => setSkipFlagged(e.target.checked)} />
+              특별·이상 지급 {flaggedCount}건 빼기
+            </label>
+          )}
         </span>
       }
       note="최근 12개월 실제 지급 기록(배당락일이 속한 달)을 현재 주가로 환산한 세전 예상치예요. 실제 입금은 보통 배당락 후 2주~2달 뒤이고, 미국 주식은 환율 영향을 받습니다."
@@ -305,5 +327,34 @@ function DividendCalendar({ rows, invest, t }: { rows: StockDividends[]; invest:
       </div>
       <EChart option={option} height={260} ariaLabel="월별 예상 배당" />
     </Panel>
+  )
+}
+
+/** Payments in the 12 months up to the stock's last data day (newest first). */
+function recentPayments(x: StockDividends) {
+  if (!x.last_date || !x.history) return []
+  const cutoff = new Date(x.last_date)
+  cutoff.setFullYear(cutoff.getFullYear() - 1)
+  const out = []
+  for (const h of x.history) {
+    if (new Date(h.date) <= cutoff) break
+    out.push(h)
+  }
+  return out
+}
+
+const recentFlagged = (x: StockDividends) => recentPayments(x).some((h) => h.flag)
+
+function FlagBadge({ h }: { h: DividendPayment }) {
+  const outlier = h.flag === 'outlier'
+  return (
+    <span
+      className={`flag-badge ${outlier ? 'outlier' : ''}`}
+      title={`평소 지급액(주변 지급의 중앙값)의 ${h.ratio?.toFixed(1)}배. ${
+        outlier ? '특별배당이거나 데이터 오류일 수 있어요. 공시로 확인해 보세요.' : '특별배당으로 보여요.'
+      }`}
+    >
+      {outlier ? '이상치?' : '특별'} ×{h.ratio?.toFixed(1)}
+    </span>
   )
 }

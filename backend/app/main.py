@@ -159,6 +159,26 @@ def kr_returns_ranking(
     return {"status": "ready", "refreshing": st.get("refreshing", False), **out}
 
 
+@app.get("/api/kr-returns/{code}/history")
+def kr_returns_company_history(
+    code: str,
+    start: int | None = Query(None),
+    end: int | None = Query(None),
+    markets: str = Query("kospi,kosdaq", max_length=40),
+    shifts: int = Query(5, ge=2, le=8),
+) -> dict:
+    """The company's rank over the same-length window shifted back year by year."""
+    if not re.fullmatch(r"\d{6}", code):
+        raise HTTPException(400, "종목 코드는 6자리 숫자입니다.")
+    start, end, ms = _ranking_args(start, end, markets)
+    first = max(kr_returns.FIRST_YEAR, start - shifts + 1)
+    st = kr_returns.status(first, end, ms)
+    if not st["ready"]:
+        return {"status": "loading", **st}
+    data = kr_returns.load(first, end, ms)
+    return {"status": "ready", "history": kr_returns.rank_history(data, code, start, end, ms, shifts)}
+
+
 @app.get("/api/kr-returns/{code}")
 def kr_returns_company(
     code: str,

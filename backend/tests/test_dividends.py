@@ -216,3 +216,26 @@ def test_rank_change_uses_window_shifted_a_year():
     assert by["111110"]["prev_rank"] == 1
     # amounts only count the asked window
     assert by["111110"]["dividend"] == 100e9
+
+
+def test_flag_special_and_outlier_payments():
+    from app.engine.dividends import flag_payments
+
+    a = np.array([361, 361, 361, 361, 363, 365, 367, 370, 566, 372, 374, 4601], dtype=float)
+    f = flag_payments(a)
+    assert [x["flag"] for x in f] == [None] * 8 + ["special", None, None, "outlier"]
+    assert abs(f[-1]["ratio"] - 4601 / 368.5) < 0.01  # median of the 8 before
+    assert flag_payments(np.array([1.0, 5.0]))[1]["flag"] is None  # too little history to judge
+
+
+def test_rank_history_shifts_window_back():
+    from datetime import date
+
+    uni = [{"code": c, "name": c, "market": "kospi", "price": 1, "market_cap": 1e12} for c in ("111110", "222220")]
+    divs = [{"kcode": "11111", "year": y, "total": 50e9, "payout": 30.0, "name": "A"} for y in range(2018, 2024)]
+    divs += [{"kcode": "22222", "year": y, "total": 5e9 if y < 2023 else 300e9, "payout": 30.0, "name": "B"}
+             for y in range(2018, 2025)]
+    data = {"universe": uni, "treasury": [], "dividends": divs, "payments": {}}
+    h = KR.rank_history(data, "222220", 2021, 2025, ["kospi"], shifts=3, today=date(2025, 6, 1))
+    assert [(x["start"], x["end"], x["metric_end"]) for x in h] == [(2019, 2023, 2022), (2020, 2024, 2023), (2021, 2025, 2024)]
+    assert [x["rank"] for x in h] == [2, 1, 1] and all(x["count"] == 2 for x in h)

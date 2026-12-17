@@ -1,14 +1,16 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import {
   fetchKrCompany,
+  fetchKrHistory,
   fetchKrRanking,
   type KrCompany,
   type KrDividendRow,
   type KrMarket,
+  type KrRankPoint,
   type KrRanking,
   type KrTreasuryEvent,
 } from '../api'
-import { krYearlyOption } from '../charts'
+import { krYearlyOption, rankHistoryOption } from '../charts'
 import EChart from '../components/EChart'
 import { Panel } from '../components/Panel'
 import { moneyKo, moneyShort, pct } from '../format'
@@ -356,7 +358,7 @@ export default function RankingPage({ active, t }: { active: boolean; t: ChartTh
                       {open === c.code && (
                         <tr className="rank-detail-row">
                           <td colSpan={10}>
-                            <CompanyDetail c={c} start={ready.start} end={ready.end} metricEnd={ready.metric_end} t={t} />
+                            <CompanyDetail c={c} start={ready.start} end={ready.end} metricEnd={ready.metric_end} markets={ready.markets} t={t} />
                           </td>
                         </tr>
                       )}
@@ -420,14 +422,41 @@ function CompanyDetail({
   start,
   end,
   metricEnd,
+  markets,
   t,
 }: {
   c: KrCompany
   start: number
   end: number
   metricEnd: number
+  markets: KrMarket[]
   t: ChartTheme
 }) {
+  const [hist, setHist] = useState<KrRankPoint[] | null>(null)
+  const [histProgress, setHistProgress] = useState<string | null>(null)
+  useEffect(() => {
+    const ctl = new AbortController()
+    let timer: number | undefined
+    const tick = () =>
+      fetchKrHistory(c.code, start, end, markets, ctl.signal)
+        .then((r) => {
+          if (r.status === 'ready') {
+            setHist(r.history)
+            setHistProgress(null)
+          } else {
+            setHistProgress(`이전 연도 공시를 모으는 중 (${r.done}/${r.total})`)
+            timer = window.setTimeout(tick, 2000)
+          }
+        })
+        .catch((e) => (e as Error).name !== 'AbortError' && setHistProgress((e as Error).message))
+    tick()
+    return () => {
+      ctl.abort()
+      window.clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c.code, start, end, markets.join(',')])
+  const histOption = useMemo(() => (hist ? rankHistoryOption(hist, t.series[0], t) : null), [hist, t])
   const [ev, setEv] = useState<{ treasury: KrTreasuryEvent[]; dividends: KrDividendRow[] } | null>(null)
   const [err, setErr] = useState<string | null>(null)
   useEffect(() => {
@@ -485,6 +514,20 @@ function CompanyDetail({
           </div>
           <EChart option={option} height={220} ariaLabel={`${c.name} 연도별 배당과 자사주 매입`} />
         </div>
+        <div className="sub-chart">
+          <div className="sub-chart-head">
+            <h4>순위 추이</h4>
+            <span className="muted">같은 길이 기간을 1년씩 앞당겨 매긴 순위</span>
+          </div>
+          {histOption ? (
+            <EChart option={histOption} height={220} ariaLabel={`${c.name} 기간별 주주환원 순위`} />
+          ) : (
+            <p className="muted chart-wait">{histProgress ?? '불러오는 중…'}</p>
+          )}
+        </div>
+      </div>
+
+      <div>
         <div className="sub-chart">
           <div className="sub-chart-head">
             <h4>배당 (KIND 배당정보)</h4>

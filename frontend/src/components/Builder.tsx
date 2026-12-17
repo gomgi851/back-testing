@@ -91,6 +91,7 @@ export default function Builder({ cfg, setCfg, colors, loading, error, onRun, on
                   <button
                     type="button"
                     className="saved-load"
+                    aria-label={`${e.name} 불러와서 실행`}
                     title={`${e.saved_at} 저장 · ${e.count}종목 — 불러와서 실행`}
                     onClick={() => {
                       const c = loadSaved(e.id)

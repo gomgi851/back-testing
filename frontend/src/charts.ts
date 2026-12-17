@@ -1,4 +1,4 @@
-import type { KrYear, BacktestResult, DividendProfile, Fundamentals, SeriesResult } from './api'
+import type { KrRankPoint, KrYear, BacktestResult, DividendProfile, Fundamentals, SeriesResult } from './api'
 import type { EChartsOption } from './components/EChart'
 import { money, moneyShort, pct, type Currency } from './format'
 import type { ChartTheme } from './theme'
@@ -467,5 +467,38 @@ export function dividendCalendarOption(
       data: s.values.map((v) => ({ value: v || null, itemStyle: { borderRadius: i === last ? [3, 3, 0, 0] : 0 } })),
       itemStyle: { color: i < 8 ? t.series[i] : t.neutral, borderColor: t.surface, borderWidth: 1 },
     })),
+  }
+}
+
+/** A company's ranking position per window (1 at the top). Single series: no legend. */
+export function rankHistoryOption(points: KrRankPoint[], color: string, t: ChartTheme): EChartsOption {
+  const labels = points.map((p) => `${String(p.start).slice(2)}~${String(p.end).slice(2)}`)
+  const worst = Math.max(...points.map((p) => p.rank ?? 0), 5)
+  return {
+    ...base(t),
+    grid: { left: 8, right: 52, top: 28, bottom: 28 },
+    tooltip: {
+      ...tooltip(t, crosshair(t)),
+      formatter: (ps: TipParam[]) => {
+        const p = points[(ps[0] as TipParam & { dataIndex?: number })?.dataIndex ?? 0]
+        if (!p) return ''
+        const body = p.rank ? `<b>${p.rank}위</b> / ${p.count}곳 · 스코어 ${((p.score ?? 0) * 100).toFixed(1)}` : '순위 밖 (환원 기록 없음)'
+        return `${p.start}~${p.end}년 (점수 ${p.metric_end}년까지)<br/>${body}`
+      },
+    },
+    xAxis: xAxis(t, labels, true),
+    yAxis: yAxis(t, (v) => `${v}위`, { inverse: true, min: 1, max: Math.ceil(worst * 1.15), minInterval: 1 }),
+    series: [
+      {
+        type: 'line',
+        data: points.map((p) => p.rank),
+        connectNulls: false,
+        symbol: 'circle',
+        symbolSize: 9,
+        lineStyle: { width: 2, color },
+        itemStyle: { color, borderColor: t.surface, borderWidth: 2 },
+        label: { show: true, position: 'top', color: t.text, fontSize: 11, formatter: (p: { value: unknown }) => (p.value ? `${p.value}위` : '') },
+      },
+    ],
   }
 }

@@ -573,3 +573,23 @@ def rank_with_change(data: dict, start: int, end: int, markets: list[str], today
     for c in out["companies"]:
         c["prev_rank"] = before.get(c["code"])
     return out
+
+
+def rank_history(data: dict, code: str, start: int, end: int, markets: list[str], shifts: int = 5,
+                 today: date | None = None) -> list[dict]:
+    """The company's rank in the same-length window shifted back 0..shifts-1 years, oldest first.
+    Each window is ranked as it would have looked then (scores end the year before "then");
+    market caps are today's throughout."""
+    today = today or date.today()
+    out = []
+    for k in range(shifts - 1, -1, -1):
+        s, e = start - k, end - k
+        if s < FIRST_YEAR:
+            continue
+        r = rank(data, s, e, markets, date(today.year - k, today.month, min(today.day, 28)))
+        me = next((c for c in r["companies"] if c["code"] == code), None)
+        out.append({
+            "start": s, "end": e, "metric_end": r["metric_end"], "count": len(r["companies"]),
+            "rank": me["rank"] if me else None, "score": me["score"] if me else None,
+        })
+    return out

@@ -2554,3 +2554,39 @@ body {
   background: none;
   color: var(--accent);
 }
+.flag-badge {
+  display: inline-block;
+  margin-right: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--accent);
+  border: 1px solid rgba(255, 176, 32, 0.45);
+  vertical-align: 1px;
+}
+.flag-badge.outlier {
+  color: #ff8a5c;
+  border-color: rgba(255, 138, 92, 0.55);
+}
+.flag-warn {
+  color: #ff8a5c;
+  cursor: help;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.check input {
+  accent-color: var(--accent);
+}
+.chart-wait {
+  height: 220px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

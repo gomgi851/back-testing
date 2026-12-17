@@ -214,7 +214,16 @@ export async function fetchFundamentals(symbols: string[], signal?: AbortSignal)
   return (await res.json()).items
 }
 
-export type DividendPayment = { date: string; dps: number; dps_adj: number; yield: number | null }
+export type DividendPayment = {
+  date: string
+  dps: number
+  dps_adj: number
+  yield: number | null
+  /** this payment ÷ the median of nearby payments */
+  ratio: number | null
+  /** special: ≥1.5× the usual payment, outlier: ≥5× (special or a data error) */
+  flag: 'special' | 'outlier' | null
+}
 
 export type StockDividends = {
   symbol: string
@@ -324,6 +333,21 @@ export async function fetchKrCompany(
   signal?: AbortSignal,
 ): Promise<{ treasury: KrTreasuryEvent[]; dividends: KrDividendRow[] }> {
   const res = await fetch(`/api/kr-returns/${code}?start=${start}&end=${end}`, { signal })
+  if (!res.ok) throw new Error(await parseError(res))
+  return res.json()
+}
+
+export type KrRankPoint = { start: number; end: number; metric_end: number; count: number; rank: number | null; score: number | null }
+
+export async function fetchKrHistory(
+  code: string,
+  start: number,
+  end: number,
+  markets: KrMarket[],
+  signal?: AbortSignal,
+): Promise<{ status: 'ready'; history: KrRankPoint[] } | { status: 'loading'; done: number; total: number }> {
+  const q = new URLSearchParams({ start: String(start), end: String(end), markets: markets.join(',') })
+  const res = await fetch(`/api/kr-returns/${code}/history?${q}`, { signal })
   if (!res.ok) throw new Error(await parseError(res))
   return res.json()
 }

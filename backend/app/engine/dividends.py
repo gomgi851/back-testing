@@ -163,7 +163,10 @@ def payment_history(df: pd.DataFrame) -> list[dict]:
     out = []
     close = df["close"].to_numpy(dtype=float)
     divs = df["dividend"].to_numpy(dtype=float)
-    for i in np.flatnonzero(divs > 0)[::-1]:
+    idx = np.flatnonzero(divs > 0)
+    flags = flag_payments(divs[idx])
+    for k in range(len(idx) - 1, -1, -1):
+        i = idx[k]
         prev = close[i - 1] if i > 0 else close[i]
         out.append(
             {
@@ -171,6 +174,33 @@ def payment_history(df: pd.DataFrame) -> list[dict]:
                 "dps": round(float(divs[i] * after[i]), 6),
                 "dps_adj": round(float(divs[i]), 6),
                 "yield": float(divs[i] / prev) if prev > 0 else None,  # this payment vs the prior close
+                **flags[k],
             }
         )
+    return out
+
+
+SPECIAL_RATIO = 1.5  # this many times the usual payment → probably a special dividend
+OUTLIER_RATIO = 5.0  # this many times → special or a data error; check before trusting it
+
+
+def flag_payments(amounts: np.ndarray) -> list[dict]:
+    """Compare each payment (chronological, split-adjusted) with the median of its neighbours
+    (up to 8 before, 4 after). Returns ``{"ratio", "flag"}`` per payment, where flag is
+    ``"special"``, ``"outlier"`` or None (also None with fewer than 3 neighbours)."""
+    out = []
+    n = len(amounts)
+    for i in range(n):
+        near = np.r_[amounts[max(0, i - 8):i], amounts[i + 1:i + 5]]
+        if len(near) < 3:
+            out.append({"ratio": None, "flag": None})
+            continue
+        base = float(np.median(near))
+        ratio = float(amounts[i] / base) if base > 0 else None
+        flag = None
+        if ratio is not None and ratio >= OUTLIER_RATIO:
+            flag = "outlier"
+        elif ratio is not None and ratio >= SPECIAL_RATIO:
+            flag = "special"
+        out.append({"ratio": round(ratio, 3) if ratio is not None else None, "flag": flag})
     return out
