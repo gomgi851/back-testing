@@ -1,4 +1,4 @@
-import type { KrRankPoint, KrYear, BacktestResult, DividendProfile, Fundamentals, SeriesResult } from './api'
+import type { KrRankPoint, KrYear, ValueYear, BacktestResult, DividendProfile, Fundamentals, SeriesResult } from './api'
 import type { EChartsOption } from './components/EChart'
 import { money, moneyShort, pct, type Currency } from './format'
 import type { ChartTheme } from './theme'
@@ -500,5 +500,61 @@ export function rankHistoryOption(points: KrRankPoint[], color: string, t: Chart
         label: { show: true, position: 'top', color: t.text, fontSize: 11, formatter: (p: { value: unknown }) => (p.value ? `${p.value}위` : '') },
       },
     ],
+  }
+}
+
+/** Profitability by fiscal year: ROE, gross and operating margin (%). */
+export function qualityOption(rows: ValueYear[], t: ChartTheme): EChartsOption {
+  const years = rows.map((r) => String(r.year))
+  const line = (name: string, vals: (number | null)[], i: number) => ({
+    name,
+    type: 'line' as const,
+    data: vals,
+    symbol: 'circle',
+    symbolSize: 8,
+    connectNulls: true,
+    lineStyle: { width: 2, color: t.series[i] },
+    itemStyle: { color: t.series[i], borderColor: t.surface, borderWidth: 2 },
+  })
+  return {
+    ...base(t),
+    grid: { left: 8, right: 56, top: 36, bottom: 28 },
+    legend: { ...legend(t), itemHeight: 8, itemWidth: 12 },
+    tooltip: {
+      ...tooltip(t, crosshair(t)),
+      formatter: (ps: TipParam[]) => tipRows(ps, (v) => pct(v), `${ps[0]?.axisValue} 회계연도`),
+    },
+    xAxis: xAxis(t, years, true),
+    yAxis: yAxis(t, (v) => `${Math.round(v * 100)}%`),
+    series: [
+      line('ROE', rows.map((r) => r.roe), 0),
+      line('매출총이익률', rows.map((r) => r.gross_margin), 1),
+      line('영업이익률', rows.map((r) => r.operating_margin), 2),
+    ],
+  }
+}
+
+/** Net income vs owner earnings (net income + D&A - capex) by fiscal year. */
+export function ownerEarningsOption(rows: ValueYear[], ccy: Currency, t: ChartTheme): EChartsOption {
+  const years = rows.map((r) => String(r.year))
+  const bar = (name: string, vals: (number | null)[], i: number) => ({
+    name,
+    type: 'bar' as const,
+    barGap: '12%',
+    barMaxWidth: 28,
+    data: vals.map((v) => ({ value: v, itemStyle: { borderRadius: (v ?? 0) >= 0 ? [3, 3, 0, 0] : [0, 0, 3, 3] } })),
+    itemStyle: { color: t.series[i] },
+  })
+  return {
+    ...base(t),
+    grid: { left: 8, right: 64, top: 36, bottom: 28 },
+    legend: { ...legend(t), itemHeight: 8, itemWidth: 12 },
+    tooltip: {
+      ...tooltip(t, shadowPointer),
+      formatter: (ps: TipParam[]) => tipRows(ps, (v) => moneyShort(v, ccy), `${ps[0]?.axisValue} 회계연도`),
+    },
+    xAxis: xAxis(t, years, true),
+    yAxis: yAxis(t, (v) => moneyShort(v, ccy)),
+    series: [bar('순이익', rows.map((r) => r.net_income), 0), bar('오너 어닝', rows.map((r) => r.owner_earnings), 3)],
   }
 }

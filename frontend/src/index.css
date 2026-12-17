@@ -2590,3 +2590,254 @@ body {
   align-items: center;
   justify-content: center;
 }
+
+/* ==========================================================================
+   Value investing (Buffett checklist)
+   ========================================================================== */
+.score-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.score-bar::before {
+  content: '';
+}
+.score-bar i {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  min-width: 2px;
+  max-width: 60px;
+  flex: none;
+  box-shadow: 0 0 0 0 transparent;
+}
+.score-bar {
+  position: relative;
+}
+.score-bar i.good {
+  background: #0aac23;
+}
+.score-bar i.ok {
+  background: #d28e05;
+}
+.score-bar i.meh {
+  background: var(--text-3);
+}
+.value-tbl .score-bar i {
+  max-width: 54px;
+}
+.score-bar b {
+  font-weight: 800;
+}
+.score-bar b small {
+  color: var(--text-3);
+  font-weight: 600;
+}
+.verdict {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px 18px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--text-3);
+  border-radius: 6px;
+  background: var(--bg);
+  margin-bottom: 14px;
+}
+.verdict.good {
+  border-left-color: #0aac23;
+}
+.verdict.ok {
+  border-left-color: #d28e05;
+}
+.verdict .score-bar b {
+  font-size: 26px;
+}
+.verdict p {
+  margin: 0;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+.verdict strong {
+  color: var(--text);
+}
+.checklist {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.check-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.check-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.check-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  background: var(--panel-3);
+  color: var(--text-3);
+  flex: none;
+}
+.check-card.pass .check-icon {
+  background: rgba(10, 172, 35, 0.18);
+  color: #2fd04a;
+}
+.check-card.warn .check-icon {
+  background: rgba(210, 142, 5, 0.2);
+  color: #f0b232;
+}
+.check-card.fail .check-icon {
+  background: rgba(235, 98, 99, 0.18);
+  color: #ff7a7b;
+}
+.check-title {
+  font-weight: 700;
+  font-size: 14px;
+  flex: 1;
+}
+.check-status {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.check-card.pass .check-status {
+  color: #2fd04a;
+}
+.check-card.warn .check-status {
+  color: #f0b232;
+}
+.check-card.fail .check-status {
+  color: #ff7a7b;
+}
+.check-value {
+  font-size: 19px;
+  font-weight: 800;
+}
+.check-card small {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.check-card p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-3);
+}
+.dcf {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 18px;
+  margin-bottom: 12px;
+}
+.dcf-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dcf-input {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dcf-input span {
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.dcf-input span b {
+  color: var(--accent);
+  margin-left: 4px;
+}
+.dcf-input input {
+  accent-color: var(--accent);
+  width: 100%;
+}
+.dcf-input small {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.dcf-result {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-content: start;
+}
+.dcf-result div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.dcf-result span {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+.dcf-result strong {
+  font-size: 20px;
+  font-weight: 800;
+}
+.dcf-result small {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+.sens-tbl caption {
+  caption-side: top;
+  text-align: left;
+  font-size: 12.5px;
+  color: var(--text-3);
+  padding: 0 0 6px;
+}
+.sens-tbl td.up {
+  color: var(--up);
+}
+.sens-tbl td.down {
+  color: var(--down);
+}
+@media (max-width: 1023px) {
+  .checklist {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dcf {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .checklist {
+    grid-template-columns: 1fr;
+  }
+  .verdict {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+.score-track {
+  display: block;
+  width: 54px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--panel-3);
+  overflow: hidden;
+}
+.score-track i {
+  max-width: none;
+  height: 100%;
+}
+.verdict .score-track {
+  width: 72px;
+}

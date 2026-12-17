@@ -351,3 +351,81 @@ export async function fetchKrHistory(
   if (!res.ok) throw new Error(await parseError(res))
   return res.json()
 }
+
+// ---------------------------------------------------------------- Buffett-style value checklist
+
+export type ValueCheck = {
+  key: 'roe' | 'gross_margin' | 'operating_margin' | 'debt' | 'earnings' | 'owner_earnings' | 'capex' | 'retained' | 'shares'
+  title: string
+  value: number | null
+  status: 'pass' | 'warn' | 'fail' | 'na'
+  detail: Record<string, number | boolean | null>
+  why: string
+}
+
+export type ValueYear = {
+  year: number
+  revenue: number | null
+  net_income: number
+  roe: number | null
+  gross_margin: number | null
+  operating_margin: number | null
+  net_margin: number | null
+  owner_earnings: number | null
+  fcf: number | null
+  capex: number | null
+  dividends_paid: number | null
+  equity: number
+  total_debt: number | null
+  cash: number | null
+  shares: number | null
+}
+
+export type Valuation = {
+  market_cap: number | null
+  shares: number | null
+  pe: number | null
+  pb: number | null
+  owner_earnings_base: number | null
+  owner_earnings_yield: number | null
+  earnings_yield: number | null
+  net_cash: number
+  suggested_growth: number
+  growth_history: { owner_earnings: number | null; net_income: number | null }
+  discount: number
+  terminal: number
+  years: number
+  intrinsic_value?: number
+  intrinsic_per_share?: number
+  margin_of_safety?: number | null
+  note?: string
+}
+
+export type ValueReport = {
+  symbol: string
+  name?: string
+  currency?: Currency | string | null
+  financial_currency?: string | null
+  sector?: string | null
+  industry?: string | null
+  available: boolean
+  reason?: string
+  price?: number
+  price_date?: string
+  cagr_5y?: number | null
+  cagr_10y?: number | null
+  cagr_20y?: number | null
+  annual?: ValueYear[]
+  first_year?: number
+  last_year?: number
+  checks?: ValueCheck[]
+  score?: number
+  score_max?: number
+  valuation?: Valuation
+}
+
+export async function fetchValue(symbols: string[], signal?: AbortSignal): Promise<Record<string, ValueReport>> {
+  const res = await fetch(`/api/value?symbols=${encodeURIComponent(symbols.join(','))}`, { signal })
+  if (!res.ok) throw new Error(await parseError(res))
+  return (await res.json()).items
+}

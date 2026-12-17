@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config
-from .data import fundamentals, kr_returns, prices
+from .data import fundamentals, kr_returns, prices, value
 from .data.symbols import symbol_index
 from .engine import dividends as DV
 from .engine.backtest import BacktestError, run_backtest
@@ -190,6 +190,15 @@ def kr_returns_company(
         raise HTTPException(400, "종목 코드는 6자리 숫자입니다.")
     start, end, ms = _ranking_args(start, end, "kospi,kosdaq")
     return kr_returns.company_events(kr_returns.load(start, end, ms), code)
+
+
+@app.get("/api/value")
+def get_value(symbols: str = Query(..., max_length=400, description="쉼표로 구분한 종목 코드")) -> dict:
+    """Buffett-style checklist, owner earnings and intrinsic value per symbol."""
+    items = value.get_many(_parse_symbols(symbols))
+    for sym, v in items.items():
+        v["name"] = _display_name(sym)
+    return {"items": items}
 
 
 @app.get("/api/symbol/{symbol}")

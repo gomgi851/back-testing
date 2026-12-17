@@ -17,6 +17,7 @@ import Results from './components/Results'
 import BuybackPage from './pages/BuybackPage'
 import DividendsPage from './pages/DividendsPage'
 import RankingPage from './pages/RankingPage'
+import ValuePage from './pages/ValuePage'
 import { PAGES, navigate, onBacktestLoad, useRoute, type Page } from './router'
 import { theme } from './theme'
 
@@ -175,6 +176,12 @@ export default function App() {
         </main>
       </div>
 
+      {visited.has('value') && (
+        <main className="page-main" hidden={page !== 'value'}>
+          <ValuePage active={page === 'value'} t={theme} />
+          <Footer />
+        </main>
+      )}
       {visited.has('dividends') && (
         <main className="page-main" hidden={page !== 'dividends'}>
           <DividendsPage active={page === 'dividends'} t={theme} />

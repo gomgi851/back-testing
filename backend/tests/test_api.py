@@ -121,3 +121,11 @@ def test_kr_returns_endpoint_reports_progress_then_ranking(monkeypatch):
         assert c.get("/api/kr-returns", params={"markets": "nyse"}).status_code == 400
         assert c.get("/api/kr-returns/abc").status_code == 400
         assert c.get("/api/kr-returns/005930", params={"start": 2022, "end": 2024}).json()["dividends"][0]["year"] == 2022
+
+
+def test_value_endpoint(monkeypatch):
+    monkeypatch.setattr(main.value, "get_many", lambda syms: {s: {"symbol": s, "available": False, "reason": "x"} for s in syms})
+    with client(monkeypatch) as c:
+        body = c.get("/api/value", params={"symbols": "AAPL"}).json()
+        assert body["items"]["AAPL"]["available"] is False and body["items"]["AAPL"]["name"]
+        assert c.get("/api/value", params={"symbols": ""}).status_code in (400, 422)
