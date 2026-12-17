@@ -3,11 +3,19 @@ import { runBacktest, type BacktestResult } from './api'
 import { PRESETS, fromPreset, loadInitialConfig, saveConfig, shareUrl, toRequest, type Config } from './config'
 import Builder from './components/Builder'
 import Results from './components/Results'
+import BuybackPage from './pages/BuybackPage'
+import DividendsPage from './pages/DividendsPage'
+import { PAGES, navigate, useRoute, type Page } from './router'
 import { theme } from './theme'
 
 const initial = loadInitialConfig()
 
 export default function App() {
+  const page = useRoute()
+  // pages stay mounted after their first visit so results survive tab switches
+  const [visited, setVisited] = useState<Set<Page>>(() => new Set([page]))
+  useEffect(() => setVisited((v) => (v.has(page) ? v : new Set(v).add(page))), [page])
+  const lastHash = useRef(location.hash) // the backtest's #c=… settings, restored when coming back
   const [cfg, setCfg] = useState<Config>(initial.cfg)
   const [result, setResult] = useState<BacktestResult | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -77,6 +85,24 @@ export default function App() {
           </span>
           BACKTEST<span className="brand-dim">/KR·US</span>
         </a>
+        <nav className="nav" aria-label="메뉴">
+          {PAGES.map((p) => (
+            <a
+              key={p.page}
+              href={p.path}
+              className={page === p.page ? 'on' : ''}
+              aria-current={page === p.page ? 'page' : undefined}
+              onClick={(e) => {
+                if (e.metaKey || e.ctrlKey || e.shiftKey) return
+                e.preventDefault()
+                if (page === 'backtest') lastHash.current = location.hash
+                navigate(p.path, p.page === 'backtest' ? lastHash.current : '')
+              }}
+            >
+              {p.label}
+            </a>
+          ))}
+        </nav>
         <MarketClock />
         <span className={`status ${loading ? 'busy' : ''}`}>
           <span className="status-dot" aria-hidden />
@@ -84,7 +110,7 @@ export default function App() {
         </span>
       </header>
 
-      <div className="shell">
+      <div className="shell" hidden={page !== 'backtest'}>
         <Builder
           cfg={cfg}
           setCfg={setCfg}
@@ -111,7 +137,28 @@ export default function App() {
           </footer>
         </main>
       </div>
+
+      {visited.has('dividends') && (
+        <main className="page-main" hidden={page !== 'dividends'}>
+          <DividendsPage active={page === 'dividends'} t={theme} />
+          <Footer />
+        </main>
+      )}
+      {visited.has('buyback') && (
+        <main className="page-main" hidden={page !== 'buyback'}>
+          <BuybackPage active={page === 'buyback'} t={theme} />
+          <Footer />
+        </main>
+      )}
     </div>
+  )
+}
+
+function Footer() {
+  return (
+    <footer className="footer mono">
+      DATA: Yahoo Finance · KRX KIND · Naver · NASDAQ Trader — 투자 판단의 근거로 사용하지 마세요.
+    </footer>
   )
 }
 

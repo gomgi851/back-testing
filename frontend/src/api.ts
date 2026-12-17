@@ -103,6 +103,7 @@ export type DividendProfile = {
 
 export type Fundamentals = {
   symbol: string
+  name?: string
   quote_type: string | null
   currency: Currency | string | null
   market_cap: number | null
@@ -209,6 +210,26 @@ export async function runBacktest(req: BacktestRequest, signal?: AbortSignal): P
 
 export async function fetchFundamentals(symbols: string[], signal?: AbortSignal): Promise<Record<string, Fundamentals>> {
   const res = await fetch(`/api/fundamentals?symbols=${encodeURIComponent(symbols.join(','))}`, { signal })
+  if (!res.ok) throw new Error(await parseError(res))
+  return (await res.json()).items
+}
+
+export type DividendPayment = { date: string; dps: number; dps_adj: number; yield: number | null }
+
+export type StockDividends = {
+  symbol: string
+  name: string
+  currency?: Currency
+  last_date?: string
+  last_close?: number
+  data_start?: string
+  profile?: DividendProfile
+  history?: DividendPayment[]
+  error?: string
+}
+
+export async function fetchDividends(symbols: string[], signal?: AbortSignal): Promise<Record<string, StockDividends>> {
+  const res = await fetch(`/api/dividends?symbols=${encodeURIComponent(symbols.join(','))}`, { signal })
   if (!res.ok) throw new Error(await parseError(res))
   return (await res.json()).items
 }

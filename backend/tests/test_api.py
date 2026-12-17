@@ -68,3 +68,35 @@ def test_search_and_health(monkeypatch):
         assert res and res[0]["symbol"] == "005930.KS"
         res = c.get("/api/search", params={"q": "애플"}).json()
         assert res and res[0]["symbol"] == "AAPL"
+
+
+def test_dividends_endpoint_reports_actual_dps_and_profile(monkeypatch):
+    dates = pd.bdate_range("2019-01-01", "2021-12-31")
+    div = pd.Series(0.0, index=dates)
+    div[dates[dates >= "2019-06-03"][0]] = 0.5  # adjusted; a 2:1 split follows in 2020
+    div[dates[dates >= "2021-06-01"][0]] = 0.6
+    split = pd.Series(1.0, index=dates)
+    split[dates[dates >= "2020-08-31"][0]] = 2.0
+    df = pd.DataFrame(
+        {"close": 50.0, "dividend": div.to_numpy(), "split": split.to_numpy()}, index=pd.DatetimeIndex(dates, name="d")
+    )
+
+    def fake_history(s, max_age_hours=None):
+        if s == "NOPE":
+            raise DataNotFound(s)
+        return PriceHistory(s, df, 0.0)
+
+    monkeypatch.setattr(main.prices, "get_history", fake_history)
+    with TestClient(main.app) as c:
+        r = c.get("/api/dividends", params={"symbols": "ko,NOPE"})
+        assert r.status_code == 200, r.text
+        items = r.json()["items"]
+        ko = items["KO"]
+        assert ko["currency"] == "USD"
+        h = ko["history"]
+        assert [x["date"][:4] for x in h] == ["2021", "2019"]  # newest first
+        assert h[1]["dps"] == 1.0 and h[1]["dps_adj"] == 0.5  # pre-split amount restored
+        assert h[0]["dps"] == 0.6
+        assert ko["profile"]["pays_dividends"] is True
+        assert "error" in items["NOPE"]
+        assert c.get("/api/dividends", params={"symbols": " , "}).status_code == 400

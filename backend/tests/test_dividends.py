@@ -105,3 +105,17 @@ def test_summarize_buyback_and_shareholder_yield():
     assert s["buyback_yield_3y"] == pytest.approx(0.025)
     assert s["shares_change_1y"] == pytest.approx(100 / 102 - 1)
     assert summarize({"symbol": "SPY", "quote_type": "ETF"}, None, 2025)["available"] is False
+
+
+def test_streak_ignores_bad_records_and_timing_shifts():
+    df = quarterly_world()  # rises every year 2014..2024
+    # a duplicated/bogus record in 2018 and a payment slipping from 2020 into 2021
+    d2018 = df.index[(df.index.year == 2018) & (df.index.month == 9)][3]
+    df.loc[d2018, "dividend"] = 5.0
+    late = df.index[(df.index.year == 2020) & (df.index.month == 11)][-1]
+    moved = df.index[(df.index.year == 2021) & (df.index.month == 1)][2]
+    df.loc[moved, "dividend"] = df.loc[late, "dividend"]
+    df.loc[df.index[(df.index.year == 2020) & (df.index.month == 11)], "dividend"] = 0.0
+    p = asset_profile(df, df.index[-1])
+    assert p["increase_streak"] == 10
+    assert p["cuts_10y"] == 0

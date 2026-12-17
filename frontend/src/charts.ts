@@ -365,3 +365,40 @@ export function sharesOption(f: Fundamentals, color: string, t: ChartTheme): ECh
     ],
   }
 }
+
+/** Dividend yield by year (annual dividends ÷ year-end price). Single series: no legend. */
+export function yieldHistoryOption(p: DividendProfile, color: string, t: ChartTheme): EChartsOption {
+  const years = Object.keys(p.annual_yield).sort()
+  return {
+    ...base(t),
+    grid: { left: 8, right: 56, top: 16, bottom: 28 },
+    tooltip: {
+      ...tooltip(t, crosshair(t)),
+      formatter: (ps: TipParam[]) =>
+        `<div style="color:${t.accent};margin-bottom:4px">${ps[0]?.axisValue}년</div>연말 주가 대비 <b>${pct(Number(ps[0]?.value))}</b>`,
+    },
+    xAxis: xAxis(t, years),
+    yAxis: yAxis(t, (v) => `${(v * 100).toFixed(1)}%`, { scale: true }),
+    series: [
+      {
+        name: '배당수익률',
+        type: 'line',
+        data: years.map((y) => p.annual_yield[y]),
+        symbol: 'circle',
+        symbolSize: 8,
+        lineStyle: { width: 2 },
+        itemStyle: { color, borderColor: t.surface, borderWidth: 2 },
+        markLine:
+          p.avg_yield_5y != null
+            ? {
+                symbol: 'none',
+                silent: true,
+                lineStyle: { color: t.neutral, type: [4, 4], width: 1 },
+                label: { formatter: '5년 평균', color: t.textMuted, fontSize: 11 },
+                data: [{ yAxis: p.avg_yield_5y }],
+              }
+            : undefined,
+      },
+    ],
+  }
+}

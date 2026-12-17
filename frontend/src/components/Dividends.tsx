@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { fetchFundamentals, type AssetStat, type BacktestResult, type Fundamentals, type SeriesResult } from '../api'
+import { fetchFundamentals, type BacktestResult, type Fundamentals, type SeriesResult } from '../api'
 import { dividendOption, dpsOption, payoutOption, seriesColor, sharesOption } from '../charts'
 import { money, moneyKo, moneyShort, pct, type Currency } from '../format'
 import type { ChartTheme } from '../theme'
 import EChart from './EChart'
 import { Panel, pfVar } from './Panel'
+import { navigate } from '../router'
 
 type Props = { r: BacktestResult; t: ChartTheme; ccy: Currency }
 
@@ -28,7 +29,19 @@ export default function DividendTab({ r, t, ccy }: Props) {
         <div className="panel empty-panel">이 기간에 받은 배당금이 없어요.</div>
       )}
       {anyPayer && <StockDividendPanel r={r} port={port} ccy={ccy} t={t} />}
-      <ShareholderReturnPanel r={r} t={t} />
+      <section className="link-card">
+        <div>
+          <b>자사주 매입·주주환원은 별도 페이지에서 볼 수 있어요</b>
+          <span>배당 수익률, 자사주 매입 수익률, 주주환원율, 발행주식 수 변화</span>
+        </div>
+        <button
+          type="button"
+          className="ghost-btn"
+          onClick={() => navigate('/buyback', `?s=${r.assets.map((a) => a.symbol).join(',')}`)}
+        >
+          이 종목들 주주환원 보기 →
+        </button>
+      </section>
       {(port.dividend_ledger?.length ?? 0) > 0 && <DividendLedger r={r} port={port} ccy={ccy} t={t} />}
     </>
   )
@@ -204,7 +217,7 @@ function CalendarPanel({ port, ccy, t }: { port: SeriesResult; ccy: Currency; t:
 // --------------------------------------------------------------------------- //
 // Per-stock dividend profile
 
-function fmtLocal(v: number, c: Currency, perShare = false) {
+export function fmtLocal(v: number, c: Currency, perShare = false) {
   if (c === 'KRW') return `${(perShare ? +v.toFixed(2) : Math.round(v)).toLocaleString('ko-KR')}원`
   return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: perShare ? 4 : 2 })
 }
@@ -322,13 +335,22 @@ function StockDividendPanel({ r, port, ccy, t }: { r: BacktestResult; port: Seri
   )
 }
 
-const tone = (v: number | null) => (v == null ? '' : v >= 0 ? 'up' : 'down')
+export const tone = (v: number | null) => (v == null ? '' : v >= 0 ? 'up' : 'down')
 
 // --------------------------------------------------------------------------- //
 // Shareholder return: dividends + buybacks (company level)
 
-function ShareholderReturnPanel({ r, t }: { r: BacktestResult; t: ChartTheme }) {
-  const symbols = useMemo(() => r.assets.map((a) => a.symbol), [r.assets])
+export function ShareholderReturnPanel({
+  symbols,
+  names: given,
+  t,
+  onNames,
+}: {
+  symbols: string[]
+  names: Record<string, string>
+  t: ChartTheme
+  onNames?: (names: Record<string, string>) => void
+}) {
   const [data, setData] = useState<Record<string, Fundamentals> | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [sel, setSel] = useState('')
@@ -338,14 +360,18 @@ function ShareholderReturnPanel({ r, t }: { r: BacktestResult; t: ChartTheme }) 
     setData(null)
     setError(null)
     fetchFundamentals(symbols, ctl.signal)
-      .then(setData)
+      .then((d) => {
+        setData(d)
+        onNames?.(Object.fromEntries(Object.values(d).map((f) => [f.symbol, f.name ?? f.symbol])))
+      })
       .catch((e) => {
         if ((e as Error).name !== 'AbortError') setError((e as Error).message || '불러오지 못했어요.')
       })
     return () => ctl.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [symbols])
 
-  const names: Record<string, AssetStat> = Object.fromEntries(r.assets.map((a) => [a.symbol, a]))
+  const names = (s: string) => data?.[s]?.name ?? given[s] ?? s.replace(/\.(KS|KQ)$/, '')
   const avail = data ? symbols.filter((s) => data[s]?.available) : []
   const cur = data && (data[sel]?.available ? data[sel] : data[avail[0]])
   const payoutOpt = useMemo(() => (cur ? payoutOption(cur, t) : null), [cur, t])
@@ -391,13 +417,12 @@ function ShareholderReturnPanel({ r, t }: { r: BacktestResult; t: ChartTheme }) 
               <tbody>
                 {symbols.map((s) => {
                   const f = data[s]
-                  const a = names[s]
                   const ccy = (f?.currency === 'KRW' ? 'KRW' : 'USD') as Currency
                   return (
                     <tr key={s} className={cur && cur.symbol === s ? 'focus' : ''}>
                       <th scope="row" className="name-cell">
                         <span>
-                          {a?.name ?? s}
+                          {names(s)}
                           <small>
                             {s.replace(/\.(KS|KQ)$/, '')}
                             {f?.latest_year ? ` · FY${f.latest_year}` : ''}
@@ -437,7 +462,7 @@ function ShareholderReturnPanel({ r, t }: { r: BacktestResult; t: ChartTheme }) 
                     <select className="select-sm" value={cur.symbol} aria-label="종목 선택" onChange={(e) => setSel(e.target.value)}>
                       {avail.map((s) => (
                         <option key={s} value={s}>
-                          {names[s]?.name ?? s}
+                          {names(s)}
                         </option>
                       ))}
                     </select>

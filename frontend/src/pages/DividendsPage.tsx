@@ -1,0 +1,243 @@
+import { useEffect, useMemo, useState } from 'react'
+import { fetchDividends, type StockDividends } from '../api'
+import { dpsOption, yieldHistoryOption } from '../charts'
+import EChart from '../components/EChart'
+import { fmtLocal, tone } from '../components/Dividends'
+import { Panel } from '../components/Panel'
+import StockPicker, { usePicked } from '../components/StockPicker'
+import { moneyKo, pct, type Currency } from '../format'
+import type { ChartTheme } from '../theme'
+
+const DEFAULTS = ['KO', '005930.KS', 'SCHD', 'AAPL']
+const PAGE = 40
+
+export default function DividendsPage({ active, t }: { active: boolean; t: ChartTheme }) {
+  const { symbols, add, remove, max } = usePicked('backtest.lookup.dividends', DEFAULTS, active)
+  const [names, setNames] = useState<Record<string, string>>({})
+  const [data, setData] = useState<Record<string, StockDividends>>({})
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [sel, setSel] = useState('')
+  const [amount, setAmount] = useState('10000000')
+
+  const key = symbols.join(',')
+  useEffect(() => {
+    if (!active || !key) return
+    const missing = key.split(',').filter((s) => !data[s])
+    if (!missing.length) return
+    const ctl = new AbortController()
+    setLoading(true)
+    setError(null)
+    fetchDividends(missing, ctl.signal)
+      .then((items) => setData((d) => ({ ...d, ...items })))
+      .catch((e) => {
+        if ((e as Error).name !== 'AbortError') setError((e as Error).message || '불러오지 못했어요.')
+      })
+      .finally(() => setLoading(false))
+    return () => ctl.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, active])
+
+  const rows = symbols.map((s) => data[s]).filter(Boolean) as StockDividends[]
+  const name = (s: string) => data[s]?.name ?? names[s] ?? s.replace(/\.(KS|KQ)$/, '')
+  const cur = rows.find((x) => x.symbol === sel && x.profile) ?? rows.find((x) => x.profile?.pays_dividends)
+  const invest = Number(amount.replace(/,/g, '')) || 0
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <h1>배당 조회</h1>
+        <p>
+          종목을 추가하면 지급 주기, 배당수익률, 배당 성장률, 연속 증가 연수와 전체 지급 이력을 보여줘요. 한국·미국 주식과
+          ETF 모두 됩니다.
+        </p>
+      </header>
+
+      <StockPicker
+        symbols={symbols}
+        names={Object.fromEntries(symbols.map((s) => [s, name(s)]))}
+        max={max}
+        onAdd={(s, n) => {
+          setNames((x) => ({ ...x, [s]: n }))
+          add(s)
+          setSel(s)
+        }}
+        onRemove={remove}
+      />
+
+      {error && <p className="run-error">{error}</p>}
+      {!symbols.length ? (
+        <div className="panel empty-panel">위 검색창에서 종목을 추가하세요.</div>
+      ) : (
+        <Panel
+          title="배당 비교"
+          aside={
+            <label className="calc">
+              투자금
+              <input
+                inputMode="numeric"
+                value={Number(amount || 0).toLocaleString('ko-KR')}
+                onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, ''))}
+                aria-label="투자금"
+              />
+              원이면
+            </label>
+          }
+          note="최근 12개월 주당 배당 ÷ 현재 주가로 배당수익률을 계산해요(분할·병합 반영, 현재 주식 기준). 예상 연 배당은 투자금 × 현재 배당수익률(세전)이며, 특별배당이 있던 해는 수익률·성장률이 튈 수 있어요."
+        >
+          <div className="table-wrap">
+            <table className="tbl div-stock-tbl clickable">
+              <thead>
+                <tr>
+                  <th scope="col">종목</th>
+                  <th scope="col">현재가</th>
+                  <th scope="col">지급 주기</th>
+                  <th scope="col">주당 배당 (12개월)</th>
+                  <th scope="col">배당수익률</th>
+                  <th scope="col">5년 평균</th>
+                  <th scope="col">배당 성장 5년</th>
+                  <th scope="col">10년</th>
+                  <th scope="col">연속 증가</th>
+                  <th scope="col">최근 지급</th>
+                  <th scope="col">예상 연 배당</th>
+                </tr>
+              </thead>
+              <tbody>
+                {symbols.map((s) => {
+                  const x = data[s]
+                  if (!x)
+                    return (
+                      <tr key={s}>
+                        <th scope="row">{name(s)}</th>
+                        <td colSpan={10} className="muted center">
+                          {loading ? '불러오는 중…' : '–'}
+                        </td>
+                      </tr>
+                    )
+                  const p = x.profile
+                  const c = (x.currency ?? 'USD') as Currency
+                  return (
+                    <tr
+                      key={s}
+                      className={cur?.symbol === s ? 'focus' : ''}
+                      onClick={() => p?.pays_dividends && setSel(s)}
+                      tabIndex={p?.pays_dividends ? 0 : -1}
+                      onKeyDown={(e) => e.key === 'Enter' && p?.pays_dividends && setSel(s)}
+                    >
+                      <th scope="row" className="name-cell">
+                        <span>
+                          {x.name}
+                          <small>{s.replace(/\.(KS|KQ)$/, '')}</small>
+                        </span>
+                      </th>
+                      <td>{x.last_close != null ? fmtLocal(x.last_close, c, true) : '–'}</td>
+                      {x.error || !p ? (
+                        <td colSpan={9} className="muted center">
+                          {x.error ?? '데이터 없음'}
+                        </td>
+                      ) : !p.pays_dividends ? (
+                        <td colSpan={9} className="muted center">
+                          배당 없음
+                        </td>
+                      ) : (
+                        <>
+                          <td>
+                            <span className="freq">{p.frequency}</span>
+                          </td>
+                          <td>{fmtLocal(p.ttm_dps, c, true)}</td>
+                          <td className="em accent-text">{pct(p.current_yield)}</td>
+                          <td>{pct(p.avg_yield_5y)}</td>
+                          <td className={tone(p.growth_5y)}>{pct(p.growth_5y, true)}</td>
+                          <td className={tone(p.growth_10y)}>{pct(p.growth_10y, true)}</td>
+                          <td>
+                            {p.increase_streak > 0 ? `${p.increase_streak}년` : '–'}
+                            {p.cuts_10y > 0 && <small className="cut"> 삭감 {p.cuts_10y}회/10년</small>}
+                          </td>
+                          <td>{x.history?.[0]?.date ?? '–'}</td>
+                          <td className="em">{p.current_yield != null ? moneyKo(invest * p.current_yield, 'KRW') : '–'}</td>
+                        </>
+                      )}
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
+
+      {cur?.profile && <StockDetail x={cur} t={t} />}
+    </div>
+  )
+}
+
+function StockDetail({ x, t }: { x: StockDividends; t: ChartTheme }) {
+  const p = x.profile!
+  const c = (x.currency ?? 'USD') as Currency
+  const color = t.series[0]
+  const dps = useMemo(() => dpsOption(p, c, color, t), [p, c, color, t])
+  const yld = useMemo(() => yieldHistoryOption(p, t.series[2], t), [p, t])
+  const [limit, setLimit] = useState(PAGE)
+  const hist = x.history ?? []
+  const hasSplit = hist.some((h) => Math.abs(h.dps - h.dps_adj) > 1e-9)
+
+  return (
+    <Panel
+      title={`${x.name} 배당 상세`}
+      aside={<span className="panel-aside">데이터 {x.data_start} ~ {x.last_date}</span>}
+    >
+      <div className="sub-chart-grid first">
+        <div className="sub-chart">
+          <div className="sub-chart-head">
+            <h4>연도별 주당 배당금</h4>
+            <span className="muted">{c === 'KRW' ? '원' : '달러'} · 현재 주식 기준</span>
+          </div>
+          <EChart option={dps} height={240} ariaLabel={`${x.name} 연도별 주당 배당금`} />
+        </div>
+        <div className="sub-chart">
+          <div className="sub-chart-head">
+            <h4>연도별 배당수익률</h4>
+            <span className="muted">연간 배당 ÷ 연말 주가</span>
+          </div>
+          <EChart option={yld} height={240} ariaLabel={`${x.name} 연도별 배당수익률`} />
+        </div>
+      </div>
+
+      <div className="sub-chart">
+        <div className="sub-chart-head">
+          <h4>지급 이력</h4>
+          <span className="muted">
+            {hist.length.toLocaleString()}회 · 배당락일 기준{hasSplit ? ' · 주당 배당은 당시 기준(이후 분할 되돌림)' : ''}
+          </span>
+        </div>
+        <div className="table-wrap tall">
+          <table className="tbl ledger">
+            <thead>
+              <tr>
+                <th scope="col">배당락일</th>
+                <th scope="col">주당 배당금</th>
+                {hasSplit && <th scope="col">현재 주식 기준</th>}
+                <th scope="col">직전 주가 대비</th>
+              </tr>
+            </thead>
+            <tbody>
+              {hist.slice(0, limit).map((h) => (
+                <tr key={h.date}>
+                  <td>{h.date}</td>
+                  <td className="em">{fmtLocal(h.dps, c, true)}</td>
+                  {hasSplit && <td>{fmtLocal(h.dps_adj, c, true)}</td>}
+                  <td>{pct(h.yield)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {hist.length > limit && (
+          <button type="button" className="more-btn" onClick={() => setLimit((l) => l + PAGE * 2)}>
+            더 보기 ({(hist.length - limit).toLocaleString()}회 남음)
+          </button>
+        )}
+      </div>
+    </Panel>
+  )
+}

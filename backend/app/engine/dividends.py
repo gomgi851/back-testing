@@ -54,23 +54,30 @@ def asset_profile(df: pd.DataFrame, end: pd.Timestamp) -> dict:
     }
     recent = [yields[y] for y in sorted(yields)[-5:]]
 
-    # streaks, counted back from the last full year
+    # Streaks use each year's median single payment (the regular dividend "rate"). Yearly
+    # totals wobble when an ex-date slips into the next year (3 or 5 payments in one year),
+    # and the median also ignores one-off specials and duplicated records in the data.
+    peak_s = divs.groupby(divs.index.year).median()
+    peak = {y: float(peak_s.get(y, 0.0)) for y in annual}
     ys = sorted(annual)
+
+    def rose(y: int) -> bool:
+        return y - 1 in peak and peak[y - 1] > 0 and peak[y] > peak[y - 1] * 1.0001
+
+    def held(y: int) -> bool:
+        return y - 1 in peak and peak[y - 1] > 0 and peak[y] >= peak[y - 1] * 0.999
+
     inc_streak = 0
     for y in reversed(ys):
-        if y - 1 in annual and annual[y - 1] > 0 and annual[y] > annual[y - 1] * 1.0001:
-            inc_streak += 1
-        else:
+        if not rose(y):
             break
+        inc_streak += 1
     no_cut = 0
     for y in reversed(ys):
-        if y - 1 in annual and annual[y - 1] > 0 and annual[y] >= annual[y - 1] * 0.999:
-            no_cut += 1
-        else:
+        if not held(y):
             break
-    cuts_10y = sum(
-        1 for y in ys[-10:] if y - 1 in annual and annual[y - 1] > 0 and annual[y] < annual[y - 1] * 0.999
-    )
+        no_cut += 1
+    cuts_10y = sum(1 for y in ys[-10:] if y - 1 in peak and peak[y - 1] > 0 and not held(y))
 
     lf = ys[-1] if ys else None
     return {
@@ -144,3 +151,26 @@ def portfolio_stats(
             for j, s in enumerate(symbols)
         ],
     }
+
+
+def payment_history(df: pd.DataFrame) -> list[dict]:
+    """Every dividend payment, newest first, with the per-share amount as actually paid then.
+
+    ``dps_adj`` is in today's (post-split) share units, ``dps`` undoes later splits.
+    """
+    split = df["split"].to_numpy(dtype=float)
+    after = np.r_[np.cumprod(split[::-1])[::-1][1:], 1.0]  # product of splits strictly after each day
+    out = []
+    close = df["close"].to_numpy(dtype=float)
+    divs = df["dividend"].to_numpy(dtype=float)
+    for i in np.flatnonzero(divs > 0)[::-1]:
+        prev = close[i - 1] if i > 0 else close[i]
+        out.append(
+            {
+                "date": df.index[i].strftime("%Y-%m-%d"),
+                "dps": round(float(divs[i] * after[i]), 6),
+                "dps_adj": round(float(divs[i]), 6),
+                "yield": float(divs[i] / prev) if prev > 0 else None,  # this payment vs the prior close
+            }
+        )
+    return out

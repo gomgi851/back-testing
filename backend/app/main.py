@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query
@@ -16,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from . import config
 from .data import fundamentals, prices
 from .data.symbols import symbol_index
+from .engine import dividends as DV
 from .engine.backtest import BacktestError, run_backtest
 from .schemas import BENCHMARKS, BacktestRequest
 
@@ -59,16 +61,60 @@ def benchmarks() -> list[dict]:
     return [{"symbol": k, "name": v} for k, v in BENCHMARKS.items()]
 
 
-@app.get("/api/fundamentals")
-def get_fundamentals(symbols: str = Query(..., max_length=400, description="쉼표로 구분한 종목 코드")) -> dict:
-    """Shareholder-return data (dividends paid, buybacks, share count) per symbol."""
+def _parse_symbols(symbols: str) -> list[str]:
     syms = list(dict.fromkeys(symbol_index.resolve(x) for x in symbols.split(",") if x.strip()))
     if not syms:
         raise HTTPException(400, "종목을 지정해 주세요.")
     if len(syms) > config.MAX_ASSETS:
         raise HTTPException(400, f"한 번에 최대 {config.MAX_ASSETS}개까지 조회할 수 있습니다.")
-    syms = [x for x in syms if prices.currency_of(x) is not None]
-    return {"items": fundamentals.get_many(syms)}
+    return [x for x in syms if prices.currency_of(x) is not None]
+
+
+def _display_name(sym: str) -> str:
+    info = symbol_index.get(sym)
+    return (info.alias or info.name) if info else sym
+
+
+@app.get("/api/dividends")
+def get_dividends(symbols: str = Query(..., max_length=400, description="쉼표로 구분한 종목 코드")) -> dict:
+    """Dividend profile and full payment history per symbol (today's data)."""
+    syms = _parse_symbols(symbols)
+
+    def load(s: str):
+        try:
+            return prices.get_history(s)
+        except prices.DataNotFound:
+            return None
+
+    with ThreadPoolExecutor(max_workers=min(6, len(syms) or 1)) as ex:
+        hist = dict(zip(syms, ex.map(load, syms)))
+    items = {}
+    for s in syms:
+        h = hist[s]
+        if h is None:
+            items[s] = {"symbol": s, "name": _display_name(s), "error": "가격 데이터를 가져오지 못했습니다."}
+            continue
+        df = h.df
+        items[s] = {
+            "symbol": s,
+            "name": _display_name(s),
+            "currency": prices.currency_of(s),
+            "last_date": df.index[-1].strftime("%Y-%m-%d"),
+            "last_close": float(df["close"].iloc[-1]),
+            "data_start": df.index[0].strftime("%Y-%m-%d"),
+            "profile": DV.asset_profile(df, df.index[-1]),
+            "history": DV.payment_history(df),
+        }
+    return {"items": items}
+
+
+@app.get("/api/fundamentals")
+def get_fundamentals(symbols: str = Query(..., max_length=400, description="쉼표로 구분한 종목 코드")) -> dict:
+    """Shareholder-return data (dividends paid, buybacks, share count) per symbol."""
+    items = fundamentals.get_many(_parse_symbols(symbols))
+    for sym, f in items.items():
+        f["name"] = _display_name(sym)
+    return {"items": items}
 
 
 @app.get("/api/symbol/{symbol}")

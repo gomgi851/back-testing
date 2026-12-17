@@ -2008,3 +2008,163 @@ body {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
   gap: 0 24px;
 }
+
+/* ==========================================================================
+   Top navigation & lookup pages
+   ========================================================================== */
+.nav {
+  display: flex;
+  align-self: stretch;
+  gap: 2px;
+  margin-left: 12px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.nav a {
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-3);
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+  white-space: nowrap;
+}
+.nav a:hover {
+  color: var(--text);
+}
+.nav a.on {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+[hidden] {
+  display: none !important;
+}
+.page-main {
+  min-height: calc(100vh - var(--topbar-h));
+  padding: 28px 28px 20px;
+}
+.page {
+  max-width: 1180px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.page-main > .footer {
+  max-width: 1180px;
+  margin: 36px auto 0;
+}
+.page-head h1 {
+  font-size: 26px;
+  font-weight: 800;
+}
+.page-head p {
+  margin-top: 6px;
+  color: var(--text-2);
+  max-width: 720px;
+}
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 720px;
+}
+.chips-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.stock-chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 14px;
+  font-weight: 600;
+}
+.stock-chip button {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 15px;
+  line-height: 1;
+}
+.stock-chip button:hover {
+  background: var(--panel-3);
+  color: var(--bad);
+}
+.calc {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.calc input {
+  width: 120px;
+  height: 30px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  background: var(--bg);
+  text-align: right;
+  padding: 0 8px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.calc input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+.tbl.clickable tbody tr {
+  cursor: pointer;
+}
+.sub-chart-grid.first > .sub-chart {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.link-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 16px 18px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r);
+}
+.link-card div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.link-card span {
+  font-size: 13px;
+  color: var(--text-3);
+}
+@media (max-width: 1023px) {
+  .page-main {
+    padding: 20px 14px;
+  }
+  .nav {
+    margin-left: 0;
+  }
+  .nav a {
+    padding: 0 9px;
+    font-size: 13.5px;
+  }
+  .brand-dim {
+    display: none;
+  }
+}
