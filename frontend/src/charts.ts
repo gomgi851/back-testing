@@ -1,4 +1,4 @@
-import type { BacktestResult, DividendProfile, Fundamentals, SeriesResult } from './api'
+import type { KrYear, BacktestResult, DividendProfile, Fundamentals, SeriesResult } from './api'
 import type { EChartsOption } from './components/EChart'
 import { money, moneyShort, pct, type Currency } from './format'
 import type { ChartTheme } from './theme'
@@ -398,6 +398,41 @@ export function yieldHistoryOption(p: DividendProfile, color: string, t: ChartTh
                 data: [{ yAxis: p.avg_yield_5y }],
               }
             : undefined,
+      },
+    ],
+  }
+}
+
+/** A Korean company's yearly cash returned: dividends + buybacks stacked (KRW). */
+export function krYearlyOption(rows: KrYear[], metricEnd: number, t: ChartTheme): EChartsOption {
+  const years = rows.map((r) => (r.year > metricEnd ? `${r.year}*` : String(r.year)))
+  const stack = (vals: number[], top: boolean) =>
+    vals.map((v) => ({ value: v || null, itemStyle: { borderRadius: top ? [3, 3, 0, 0] : 0 } }))
+  return {
+    ...base(t),
+    grid: { left: 8, right: 64, top: 36, bottom: 28 },
+    legend: { ...legend(t), itemHeight: 8, itemWidth: 12 },
+    tooltip: {
+      ...tooltip(t, shadowPointer),
+      formatter: (ps: TipParam[]) => tipRows(ps, (v) => moneyShort(v, 'KRW'), `${String(ps[0]?.axisValue).replace('*', '')}년`),
+    },
+    xAxis: xAxis(t, years, true),
+    yAxis: yAxis(t, (v) => moneyShort(v, 'KRW')),
+    series: [
+      {
+        name: '배당',
+        type: 'bar',
+        stack: 'ret',
+        barWidth: '46%',
+        data: stack(rows.map((r) => r.dividend), false),
+        itemStyle: { color: t.series[0], borderColor: t.surface, borderWidth: 1 },
+      },
+      {
+        name: '자사주 매입',
+        type: 'bar',
+        stack: 'ret',
+        data: stack(rows.map((r) => r.buyback), true),
+        itemStyle: { color: t.series[2], borderColor: t.surface, borderWidth: 1 },
       },
     ],
   }

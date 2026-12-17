@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import SymbolSearch from './SymbolSearch'
 
 const MAX = 12
@@ -8,17 +8,41 @@ const MAX = 12
  * while the page is open, and in localStorage between visits.
  */
 export function usePicked(storageKey: string, defaults: string[], active: boolean) {
+  // ``?s=A,B`` replaces the list (a shared link); ``?add=A`` puts one stock in front of it.
+  const fromUrl = () => {
+    const q = new URLSearchParams(location.search)
+    const split = (v: string | null) => (v ?? '').split(',').filter(Boolean)
+    return { list: split(q.get('s')), add: split(q.get('add'))[0] ?? null }
+  }
+  const merge = (xs: string[], add: string | null) =>
+    add ? [add, ...xs.filter((x) => x !== add)].slice(0, MAX) : xs.slice(0, MAX)
+
+  const [added, setAdded] = useState<string | null>(() => (active ? fromUrl().add : null))
   const [symbols, setSymbols] = useState<string[]>(() => {
-    const fromUrl = new URLSearchParams(location.search).get('s')
-    if (active && fromUrl) return fromUrl.split(',').filter(Boolean).slice(0, MAX)
+    const url = active ? fromUrl() : { list: [], add: null }
+    if (url.list.length) return merge(url.list, url.add)
+    let saved: string[] = defaults
     try {
-      const saved = JSON.parse(localStorage.getItem(storageKey) || 'null')
-      if (Array.isArray(saved) && saved.length) return saved.slice(0, MAX)
+      const x = JSON.parse(localStorage.getItem(storageKey) || 'null')
+      if (Array.isArray(x) && x.length) saved = x
     } catch {
       /* ignore */
     }
-    return defaults
+    return merge(saved, url.add)
   })
+
+  // the page stays mounted between visits: pick up a link's stocks when it becomes active again
+  const wasActive = useRef(active)
+  useEffect(() => {
+    if (active && !wasActive.current) {
+      const url = fromUrl()
+      if (url.list.length || url.add) {
+        setSymbols((xs) => merge(url.list.length ? url.list : xs, url.add))
+        if (url.add) setAdded(url.add)
+      }
+    }
+    wasActive.current = active
+  }, [active])
 
   useEffect(() => {
     try {
@@ -26,7 +50,7 @@ export function usePicked(storageKey: string, defaults: string[], active: boolea
     } catch {
       /* ignore */
     }
-    if (active) {
+    if (active && wasActive.current) {
       const q = symbols.length ? `?s=${symbols.join(',')}` : ''
       if (location.search !== q) history.replaceState(null, '', location.pathname + q)
     }
@@ -34,7 +58,7 @@ export function usePicked(storageKey: string, defaults: string[], active: boolea
 
   const add = (s: string) => setSymbols((xs) => (xs.includes(s) || xs.length >= MAX ? xs : [...xs, s]))
   const remove = (s: string) => setSymbols((xs) => xs.filter((x) => x !== s))
-  return { symbols, add, remove, max: MAX }
+  return { symbols, add, remove, max: MAX, added }
 }
 
 export default function StockPicker({

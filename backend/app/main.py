@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -15,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config
-from .data import fundamentals, prices
+from .data import fundamentals, kr_returns, prices
 from .data.symbols import symbol_index
 from .engine import dividends as DV
 from .engine.backtest import BacktestError, run_backtest
@@ -115,6 +116,48 @@ def get_fundamentals(symbols: str = Query(..., max_length=400, description="쉼�
     for sym, f in items.items():
         f["name"] = _display_name(sym)
     return {"items": items}
+
+
+def _ranking_args(start: int | None, end: int | None, markets: str) -> tuple[int, int, list[str]]:
+    this_year = time.localtime().tm_year
+    end = end or this_year
+    start = start or end - 5
+    if not (kr_returns.FIRST_YEAR <= start <= end <= this_year):
+        raise HTTPException(400, f"기간은 {kr_returns.FIRST_YEAR}년부터 올해까지, 시작 ≤ 종료로 정해 주세요.")
+    if end - start > 15:
+        raise HTTPException(400, "기간은 최대 16년까지 조회할 수 있습니다.")
+    ms = [m for m in kr_returns.MARKETS if m in {x.strip().lower() for x in markets.split(",")}]
+    if not ms:
+        raise HTTPException(400, "시장(kospi, kosdaq)을 하나 이상 고르세요.")
+    return start, end, ms
+
+
+@app.get("/api/kr-returns")
+def kr_returns_ranking(
+    start: int | None = Query(None, description="시작 연도"),
+    end: int | None = Query(None, description="종료 연도"),
+    markets: str = Query("kospi,kosdaq", max_length=40),
+) -> dict:
+    """Korean shareholder-return ranking. Returns progress while the data is being collected."""
+    start, end, ms = _ranking_args(start, end, markets)
+    st = kr_returns.status(start, end, ms)
+    if not st["ready"]:
+        return {"status": "loading", **st}
+    out = kr_returns.rank(kr_returns.load(start, end, ms), start, end, ms)
+    return {"status": "ready", "refreshing": st.get("refreshing", False), **out}
+
+
+@app.get("/api/kr-returns/{code}")
+def kr_returns_company(
+    code: str,
+    start: int | None = Query(None),
+    end: int | None = Query(None),
+) -> dict:
+    """Buyback disclosures and yearly dividends of one company in the ranking."""
+    if not re.fullmatch(r"\d{6}", code):
+        raise HTTPException(400, "종목 코드는 6자리 숫자입니다.")
+    start, end, ms = _ranking_args(start, end, "kospi,kosdaq")
+    return kr_returns.company_events(kr_returns.load(start, end, ms), code)
 
 
 @app.get("/api/symbol/{symbol}")

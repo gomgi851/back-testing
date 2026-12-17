@@ -12,13 +12,16 @@ const DEFAULTS = ['KO', '005930.KS', 'SCHD', 'AAPL']
 const PAGE = 40
 
 export default function DividendsPage({ active, t }: { active: boolean; t: ChartTheme }) {
-  const { symbols, add, remove, max } = usePicked('backtest.lookup.dividends', DEFAULTS, active)
+  const { symbols, add, remove, max, added } = usePicked('backtest.lookup.dividends', DEFAULTS, active)
   const [names, setNames] = useState<Record<string, string>>({})
   const [data, setData] = useState<Record<string, StockDividends>>({})
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sel, setSel] = useState('')
   const [amount, setAmount] = useState('10000000')
+  useEffect(() => {
+    if (added) setSel(added)
+  }, [added])
 
   const key = symbols.join(',')
   useEffect(() => {

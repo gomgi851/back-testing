@@ -325,13 +325,17 @@ export function loadInitialConfig(): { cfg: Config; fromUrl: boolean; fresh: boo
   return { cfg: fromPreset(PRESETS[0]), fromUrl: false, fresh: true }
 }
 
-export function saveConfig(cfg: Config, toUrl: boolean) {
+/** Saves the settings; with ``toUrl`` returns the ``#c=…`` hash, written to the address only on the backtest page. */
+export function saveConfig(cfg: Config, toUrl: boolean): string | null {
   try {
     localStorage.setItem(LS_KEY, JSON.stringify(toStored(cfg)))
   } catch {
     /* storage full / disabled */
   }
-  if (toUrl) history.replaceState(null, '', `#c=${encode(cfg)}`)
+  if (!toUrl) return null
+  const hash = `#c=${encode(cfg)}`
+  if (location.pathname === '/') history.replaceState(null, '', location.pathname + location.search + hash)
+  return hash
 }
 
-export const shareUrl = (cfg: Config) => `${location.origin}${location.pathname}#c=${encode(cfg)}`
+export const shareUrl = (cfg: Config) => `${location.origin}/#c=${encode(cfg)}`

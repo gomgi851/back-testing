@@ -119,3 +119,82 @@ def test_streak_ignores_bad_records_and_timing_shifts():
     p = asset_profile(df, df.index[-1])
     assert p["increase_streak"] == 10
     assert p["cuts_10y"] == 0
+
+
+# ---------------------------------------------------------------- Korean shareholder-return ranking
+
+from app.data import kr_returns as KR  # noqa: E402
+
+TREASURY_HTML = """<table><tbody>
+<tr><td class="first txc">2025-07-08</td>
+<td title="삼성전자"><img alt='유가증권'> <a id="companysum" onclick="companysummary_open('00593'); return false;" title='삼성전자'> 삼성전자</a></td>
+<td class="txc">직접 / 취득</td><td>2025-07-09<br/> ~ 2025-10-08</td>
+<td class="txr">56,888,092</td><td class="txr">49,720,620</td><td class="txr">87.40 %</td><td class="txr">3,510,000,000,000</td></tr>
+<tr><td class="first txc">2025-03-02</td>
+<td><img alt='코스닥'> <a id="companysum" onclick="companysummary_open('24754'); return false;" title='에코프로비엠'> 에코프로비엠</a></td>
+<td class="txc">신탁 / 취득</td><td>2025-03-03 ~ 2025-09-02</td>
+<td class="txr">-</td><td class="txr">1,000</td><td class="txr">-</td><td class="txr">10,000,000,000</td></tr>
+</tbody></table>"""
+
+DIVIDEND_HTML = """<table><tbody>
+<tr><td class="first" rowspan="2"><img alt='유가증권'> <a id="companysum" onclick="companysummary_open('00593'); return false;" title='삼성전자'> 삼성전자</a></td>
+<td>2024</td><td>12</td><td>전기·전자</td><td>1.59</td><td>-</td><td>100</td><td>5,969,782,550</td><td>1,446</td><td>28.477 </td><td>9,000,000,000,000</td><td>2.700</td></tr>
+<tr><td>2024</td><td>12</td><td>전기·전자</td><td>1.59</td><td>-</td><td>100</td><td>822,886,700</td><td>1,447</td><td>28.477 </td><td>810,767,322,200</td><td>3.000</td></tr>
+<tr><td class="first"><img alt='유가증권'> <a id="companysum" onclick="companysummary_open('00136'); return false;" title='삼성제약'> 삼성제약</a></td>
+<td>2024</td><td>12</td><td>제약</td><td>0.21</td><td>-</td><td>500</td><td>94,162,079</td><td>-</td><td>- </td><td>-</td><td>-</td></tr>
+</tbody></table>"""
+
+
+def test_parse_kind_tables():
+    tr = KR.parse_treasury(TREASURY_HTML)
+    assert [(e["kcode"], e["market"], e["method"]) for e in tr] == [("00593", "kospi", "직접"), ("24754", "kosdaq", "신탁")]
+    assert tr[0]["amount"] == 3_510_000_000_000 and tr[0]["executed_ratio"] == 87.4
+    assert tr[1]["reported_shares"] == 0 and tr[1]["executed_ratio"] is None
+
+    dv = KR.parse_dividend_info(DIVIDEND_HTML)
+    assert len(dv) == 1  # the company without a cash dividend is dropped
+    r = dv[0]
+    assert (r["kcode"], r["year"], r["dps"], r["payout"]) == ("00593", 2024, 1446, 28.477)
+    assert r["total"] == 9_810_767_322_200  # common + preferred
+
+
+def test_ranking_score():
+    cap = 100e9
+    yearly = [{"year": y, "buyback": b, "dividend": d} for y, b, d in
+              [(2021, 0, 2e9), (2022, 1e9, 2e9), (2023, 1e9, 2e9), (2024, 2e9, 2e9), (2025, 2e9, 2e9), (2026, 9e9, 0)]]
+    s = KR.score_company(yearly, cap, 2025, [(2e9, 40.0)] * 5, {2024: 4, 2025: 4})
+    assert s["metric_years"] == 5  # the unfinished current year is left out
+    assert abs(s["avg_tsy"] - 0.032) < 1e-12  # (2+3+3+4+4)/5 billion ÷ 100 billion
+    assert abs(s["persistence"] - (0.4 + 0.6 * 0.8)) < 1e-12
+    assert abs(s["buyback_share"] - 6 / 16) < 1e-12
+    assert abs(s["quarterly_bonus"] - 1.04) < 1e-12
+    assert s["health"] == 1.2  # net income 5bn/yr × 5 ≫ 16bn returned → capped
+    raw = (4e9 / 2e9) ** (1 / 5) - 1
+    assert abs(s["cagr_score"] - min(raw / 0.1, 1.5)) < 1e-6
+    expected = 0.032 ** 0.4 * 0.88 ** 0.3 * s["cagr_score"] ** 0.2 * 1.2 ** 0.1 * (0.5 + 6 / 16) * 1.04
+    assert abs(s["score"] - expected) < 1e-12
+
+
+def test_rank_universe_and_matching():
+    from datetime import date
+
+    data = {
+        "universe": [
+            {"code": "005930", "name": "삼성전자", "market": "kospi", "price": 1, "market_cap": 900e12},
+            {"code": "000001", "name": "작은회사", "market": "kospi", "price": 1, "market_cap": 1e11},
+            {"code": "247540", "name": "에코프로비엠", "market": "kosdaq", "price": 1, "market_cap": 10e12},
+        ],
+        "treasury": KR.parse_treasury(TREASURY_HTML),
+        "dividends": KR.parse_dividend_info(DIVIDEND_HTML),
+        "payments": {"005930": {"2024": 4}},
+    }
+    r = KR.rank(data, 2024, 2025, ["kospi", "kosdaq"], today=date(2026, 1, 5))
+    assert r["universe"] == 2  # under 5,000억 is out
+    names = [c["name"] for c in r["companies"]]
+    assert set(names) == {"삼성전자", "에코프로비엠"}
+    sam = next(c for c in r["companies"] if c["code"] == "005930")
+    assert sam["symbol"] == "005930.KS" and sam["buyback_count"] == 1
+    assert sam["yearly"][0]["dividend"] == 9_810_767_322_200 and sam["yearly"][1]["buyback"] == 3_510_000_000_000
+    assert sam["quarterly_years"] == 1
+    assert next(c for c in r["companies"] if c["code"] == "247540")["symbol"] == "247540.KQ"
+    assert KR.is_excluded_name("KODEX 200") and KR.is_excluded_name("하나스팩10호") and not KR.is_excluded_name("삼성전자")

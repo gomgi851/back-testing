@@ -233,3 +233,95 @@ export async function fetchDividends(symbols: string[], signal?: AbortSignal): P
   if (!res.ok) throw new Error(await parseError(res))
   return (await res.json()).items
 }
+
+// ---------------------------------------------------------------- Korean shareholder-return ranking
+
+export type KrMarket = 'kospi' | 'kosdaq'
+
+export type KrYear = { year: number; buyback: number; dividend: number; total: number }
+
+export type KrCompany = {
+  rank: number
+  code: string
+  symbol: string
+  name: string
+  market: KrMarket
+  price: number
+  market_cap: number
+  total: number
+  buyback: number
+  dividend: number
+  buyback_count: number
+  direct_count: number
+  trust_count: number
+  largest_buyback: number
+  yearly: KrYear[]
+  score: number
+  avg_tsy: number
+  persistence: number
+  dividend_years: number
+  buyback_years: number
+  metric_years: number
+  cagr: number
+  cagr_score: number
+  health: number
+  buyback_share: number
+  buyback_multiplier: number
+  quarterly_years: number
+  quarterly_bonus: number
+}
+
+export type KrRanking =
+  | { status: 'loading'; done: number; total: number; step: string; error: string | null }
+  | {
+      status: 'ready'
+      refreshing: boolean
+      start: number
+      end: number
+      metric_end: number
+      markets: KrMarket[]
+      universe: number
+      totals: { companies: number; buyback: number; dividend: number; total: number }
+      companies: KrCompany[]
+    }
+
+export type KrTreasuryEvent = {
+  date: string
+  name: string
+  method: string
+  period: string
+  reported_shares: number
+  executed_shares: number
+  executed_ratio: number | null
+  amount: number
+}
+
+export type KrDividendRow = {
+  name: string
+  year: number
+  month: string
+  sector: string
+  shares: number
+  dps: number
+  payout: number | null
+  total: number
+  yield: number | null
+}
+
+export async function fetchKrRanking(start: number, end: number, markets: KrMarket[], signal?: AbortSignal): Promise<KrRanking> {
+  const q = new URLSearchParams({ start: String(start), end: String(end), markets: markets.join(',') })
+  const res = await fetch(`/api/kr-returns?${q}`, { signal })
+  if (!res.ok) throw new Error(await parseError(res))
+  return res.json()
+}
+
+export async function fetchKrCompany(
+  code: string,
+  start: number,
+  end: number,
+  signal?: AbortSignal,
+): Promise<{ treasury: KrTreasuryEvent[]; dividends: KrDividendRow[] }> {
+  const res = await fetch(`/api/kr-returns/${code}?start=${start}&end=${end}`, { signal })
+  if (!res.ok) throw new Error(await parseError(res))
+  return res.json()
+}

@@ -5,6 +5,7 @@ import Builder from './components/Builder'
 import Results from './components/Results'
 import BuybackPage from './pages/BuybackPage'
 import DividendsPage from './pages/DividendsPage'
+import RankingPage from './pages/RankingPage'
 import { PAGES, navigate, useRoute, type Page } from './router'
 import { theme } from './theme'
 
@@ -35,7 +36,7 @@ export default function App() {
     abortRef.current = ctl
     setLoading(true)
     setError(null)
-    saveConfig(c, true)
+    lastHash.current = saveConfig(c, true) ?? lastHash.current
     try {
       const res = await runBacktest(built.req, ctl.signal)
       setResult(res)
@@ -56,7 +57,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  useEffect(() => saveConfig(cfg, false), [cfg])
+  useEffect(() => void saveConfig(cfg, false), [cfg])
 
   const share = async () => {
     try {
@@ -95,7 +96,7 @@ export default function App() {
               onClick={(e) => {
                 if (e.metaKey || e.ctrlKey || e.shiftKey) return
                 e.preventDefault()
-                if (page === 'backtest') lastHash.current = location.hash
+                if (page === 'backtest' && location.hash) lastHash.current = location.hash
                 navigate(p.path, p.page === 'backtest' ? lastHash.current : '')
               }}
             >
@@ -147,6 +148,12 @@ export default function App() {
       {visited.has('buyback') && (
         <main className="page-main" hidden={page !== 'buyback'}>
           <BuybackPage active={page === 'buyback'} t={theme} />
+          <Footer />
+        </main>
+      )}
+      {visited.has('ranking') && (
+        <main className="page-main" hidden={page !== 'ranking'}>
+          <RankingPage active={page === 'ranking'} t={theme} />
           <Footer />
         </main>
       )}
