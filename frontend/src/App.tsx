@@ -152,6 +152,10 @@ export default function App() {
           error={error}
           onRun={() => run()}
           onPreset={applyPreset}
+          onLoad={(c) => {
+            setCfg(c)
+            run(c)
+          }}
         />
 
         <main className="main" ref={mainRef}>

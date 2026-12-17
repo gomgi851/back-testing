@@ -198,3 +198,21 @@ def test_rank_universe_and_matching():
     assert sam["quarterly_years"] == 1
     assert next(c for c in r["companies"] if c["code"] == "247540")["symbol"] == "247540.KQ"
     assert KR.is_excluded_name("KODEX 200") and KR.is_excluded_name("하나스팩10호") and not KR.is_excluded_name("삼성전자")
+
+
+def test_rank_change_uses_window_shifted_a_year():
+    from datetime import date
+
+    uni = [{"code": c, "name": c, "market": "kospi", "price": 1, "market_cap": 1e12} for c in ("111110", "222220")]
+    # A returned a lot in 2021-2023 then stopped; B started big in 2024
+    divs = [{"kcode": "11111", "year": y, "total": 50e9, "payout": 30.0, "name": "A"} for y in (2021, 2022, 2023)]
+    divs += [{"kcode": "22222", "year": y, "total": 5e9, "payout": 30.0, "name": "B"} for y in (2021, 2022, 2023)]
+    divs += [{"kcode": "22222", "year": 2024, "total": 200e9, "payout": 30.0, "name": "B"}]
+    data = {"universe": uni, "treasury": [], "dividends": divs, "payments": {}}
+    r = KR.rank_with_change(data, 2022, 2025, ["kospi"], today=date(2025, 6, 1))
+    assert r["metric_end"] == 2024 and r["prev_window"] == {"start": 2021, "end": 2024, "metric_end": 2023}
+    by = {c["code"]: c for c in r["companies"]}
+    assert by["222220"]["rank"] == 1 and by["222220"]["prev_rank"] == 2
+    assert by["111110"]["prev_rank"] == 1
+    # amounts only count the asked window
+    assert by["111110"]["dividend"] == 100e9

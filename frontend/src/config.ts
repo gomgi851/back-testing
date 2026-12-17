@@ -339,3 +339,54 @@ export function saveConfig(cfg: Config, toUrl: boolean): string | null {
 }
 
 export const shareUrl = (cfg: Config) => `${location.origin}/#c=${encode(cfg)}`
+
+// ---- saved portfolios (this browser only) ----------------------------------
+
+const SAVED_KEY = 'backtest.saved.v1'
+export const MAX_SAVED = 20
+
+export type SavedEntry = { id: string; name: string; saved_at: string; count: number }
+type SavedRaw = SavedEntry & { cfg: Stored }
+
+function readSaved(): SavedRaw[] {
+  try {
+    const x = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]')
+    return Array.isArray(x) ? x.filter((e) => e && typeof e.id === 'string' && e.cfg) : []
+  } catch {
+    return []
+  }
+}
+
+function writeSaved(list: SavedRaw[]) {
+  try {
+    localStorage.setItem(SAVED_KEY, JSON.stringify(list))
+  } catch {
+    /* storage full / disabled */
+  }
+}
+
+export const listSaved = (): SavedEntry[] => readSaved().map(({ cfg: _c, ...e }) => e)
+
+/** Saves under the portfolio's name; the same name is overwritten and moves to the front. */
+export function saveNamed(cfg: Config): SavedEntry[] {
+  const name = (cfg.portfolios[0]?.name || DEFAULT_NAME).trim().slice(0, 40)
+  const entry: SavedRaw = {
+    id: newId(),
+    name,
+    saved_at: new Date().toISOString().slice(0, 10),
+    count: cfg.portfolios[0]?.assets.length ?? 0,
+    cfg: toStored(cfg),
+  }
+  writeSaved([entry, ...readSaved().filter((e) => e.name !== name)].slice(0, MAX_SAVED))
+  return listSaved()
+}
+
+export function loadSaved(id: string): Config | null {
+  const e = readSaved().find((x) => x.id === id)
+  return e ? sanitize(e.cfg) : null
+}
+
+export function deleteSaved(id: string): SavedEntry[] {
+  writeSaved(readSaved().filter((e) => e.id !== id))
+  return listSaved()
+}

@@ -269,6 +269,7 @@ export type KrCompany = {
   buyback_multiplier: number
   quarterly_years: number
   quarterly_bonus: number
+  prev_rank: number | null
 }
 
 export type KrRanking =
@@ -279,6 +280,7 @@ export type KrRanking =
       start: number
       end: number
       metric_end: number
+      prev_window: { start: number; end: number; metric_end: number } | null
       markets: KrMarket[]
       universe: number
       totals: { companies: number; buyback: number; dividend: number; total: number }

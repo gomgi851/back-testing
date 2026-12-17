@@ -493,11 +493,11 @@ def rank(data: dict, start: int, end: int, markets: list[str], today: date | Non
 
     tr: dict[str, list[dict]] = {}
     for e in data["treasury"]:
-        if e["kcode"] in by5:
+        if e["kcode"] in by5 and start <= int(e["date"][:4]) <= end:
             tr.setdefault(e["kcode"], []).append(e)
     dv: dict[str, list[dict]] = {}
     for r in data["dividends"]:
-        if r["kcode"] in by5:
+        if r["kcode"] in by5 and start <= r["year"] <= end:
             dv.setdefault(r["kcode"], []).append(r)
 
     companies = []
@@ -556,3 +556,20 @@ def company_events(data: dict, code: str) -> dict:
     treasury = sorted((e for e in data["treasury"] if e["kcode"] == k5), key=lambda e: e["date"], reverse=True)
     dividends = sorted((r for r in data["dividends"] if r["kcode"] == k5), key=lambda r: r["year"], reverse=True)
     return {"treasury": treasury, "dividends": dividends}
+
+
+def rank_with_change(data: dict, start: int, end: int, markets: list[str], today: date | None = None) -> dict:
+    """``rank`` plus each company's rank one year earlier (same window shifted back a year,
+    as it would have looked then; market caps are today's for both)."""
+    today = today or date.today()
+    out = rank(data, start, end, markets, today)
+    if start - 1 >= FIRST_YEAR:
+        prev = rank(data, start - 1, end - 1, markets, date(today.year - 1, today.month, min(today.day, 28)))
+        before = {c["code"]: c["rank"] for c in prev["companies"]}
+        out["prev_window"] = {"start": start - 1, "end": end - 1, "metric_end": prev["metric_end"]}
+    else:
+        before = {}
+        out["prev_window"] = None
+    for c in out["companies"]:
+        c["prev_rank"] = before.get(c["code"])
+    return out

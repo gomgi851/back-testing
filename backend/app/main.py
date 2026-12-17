@@ -151,10 +151,11 @@ def kr_returns_ranking(
 ) -> dict:
     """Korean shareholder-return ranking. Returns progress while the data is being collected."""
     start, end, ms = _ranking_args(start, end, markets)
-    st = kr_returns.status(start, end, ms)
+    first = max(kr_returns.FIRST_YEAR, start - 1)  # one more year for the rank change
+    st = kr_returns.status(first, end, ms)
     if not st["ready"]:
         return {"status": "loading", **st}
-    out = kr_returns.rank(kr_returns.load(start, end, ms), start, end, ms)
+    out = kr_returns.rank_with_change(kr_returns.load(first, end, ms), start, end, ms)
     return {"status": "ready", "refreshing": st.get("refreshing", False), **out}
 
 

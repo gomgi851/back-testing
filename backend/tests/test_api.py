@@ -108,7 +108,7 @@ def test_kr_returns_endpoint_reports_progress_then_ranking(monkeypatch):
                         lambda s, e, m: {"ready": True} if state["ready"] else {"ready": False, "done": 3, "total": 25, "step": "tr:kospi:2022", "error": None})
     monkeypatch.setattr(main.kr_returns, "load", lambda s, e, m: {
         "universe": [{"code": "005930", "name": "삼성전자", "market": "kospi", "price": 1, "market_cap": 900e12}],
-        "treasury": [], "dividends": [{"kcode": "00593", "year": s, "total": 9e12, "payout": 30.0, "name": "삼성전자"}],
+        "treasury": [], "dividends": [{"kcode": "00593", "year": 2022, "total": 9e12, "payout": 30.0, "name": "삼성전자"}],
         "payments": {}})
     with client(monkeypatch) as c:
         r = c.get("/api/kr-returns", params={"start": 2022, "end": 2024})
@@ -116,6 +116,7 @@ def test_kr_returns_endpoint_reports_progress_then_ranking(monkeypatch):
         state["ready"] = True
         body = c.get("/api/kr-returns", params={"start": 2022, "end": 2024, "markets": "kospi"}).json()
         assert body["status"] == "ready" and body["companies"][0]["name"] == "삼성전자"
+        assert body["prev_window"]["start"] == 2021 and body["companies"][0]["prev_rank"] == 1
         assert c.get("/api/kr-returns", params={"start": 2001}).status_code == 400
         assert c.get("/api/kr-returns", params={"markets": "nyse"}).status_code == 400
         assert c.get("/api/kr-returns/abc").status_code == 400

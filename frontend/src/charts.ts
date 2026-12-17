@@ -437,3 +437,35 @@ export function krYearlyOption(rows: KrYear[], metricEnd: number, t: ChartTheme)
     ],
   }
 }
+
+/** Expected dividend income by calendar month (ex-date month), one stacked bar per stock. */
+export function dividendCalendarOption(
+  series: { name: string; values: number[] }[],
+  t: ChartTheme,
+): EChartsOption {
+  const months = Array.from({ length: 12 }, (_, i) => `${i + 1}월`)
+  const last = series.length - 1
+  return {
+    ...base(t),
+    grid: { left: 8, right: 64, top: series.length > 1 ? 36 : 16, bottom: 28 },
+    legend: series.length > 1 ? { ...legend(t), itemHeight: 8, itemWidth: 12 } : undefined,
+    tooltip: {
+      ...tooltip(t, shadowPointer),
+      formatter: (ps: TipParam[]) => {
+        const rows = ps.filter((p) => Number(p.value) > 0)
+        const sum = rows.reduce((a, p) => a + Number(p.value), 0)
+        return tipRows(rows, (v) => moneyShort(v, 'KRW'), `${ps[0]?.axisValue} · 합계 ${moneyShort(sum, 'KRW')}`)
+      },
+    },
+    xAxis: xAxis(t, months, true),
+    yAxis: yAxis(t, (v) => moneyShort(v, 'KRW')),
+    series: series.map((s, i) => ({
+      name: s.name,
+      type: 'bar',
+      stack: 'cal',
+      barWidth: '52%',
+      data: s.values.map((v) => ({ value: v || null, itemStyle: { borderRadius: i === last ? [3, 3, 0, 0] : 0 } })),
+      itemStyle: { color: i < 8 ? t.series[i] : t.neutral, borderColor: t.surface, borderWidth: 1 },
+    })),
+  }
+}

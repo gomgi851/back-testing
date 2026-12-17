@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { fetchDividends, type StockDividends } from '../api'
-import { dpsOption, yieldHistoryOption } from '../charts'
+import { dividendCalendarOption, dpsOption, yieldHistoryOption } from '../charts'
 import EChart from '../components/EChart'
 import { fmtLocal, tone } from '../components/Dividends'
 import { Panel } from '../components/Panel'
@@ -170,6 +170,8 @@ export default function DividendsPage({ active, t }: { active: boolean; t: Chart
         </Panel>
       )}
 
+      {rows.some((x) => x.profile?.pays_dividends) && <DividendCalendar rows={rows} invest={invest} t={t} />}
+
       {cur?.profile && <StockDetail x={cur} t={t} />}
     </div>
   )
@@ -242,6 +244,66 @@ function StockDetail({ x, t }: { x: StockDividends; t: ChartTheme }) {
           </button>
         )}
       </div>
+    </Panel>
+  )
+}
+
+/** Expected dividend income per month if the amount is split equally across the stocks. */
+function DividendCalendar({ rows, invest, t }: { rows: StockDividends[]; invest: number; t: ChartTheme }) {
+  const { series, total, paying, months } = useMemo(() => {
+    const valid = rows.filter((x) => x.profile && x.last_close && x.last_date)
+    const each = valid.length ? invest / valid.length : 0
+    const list = valid.map((x) => {
+      const cutoff = new Date(x.last_date!)
+      cutoff.setFullYear(cutoff.getFullYear() - 1)
+      const values = Array(12).fill(0) as number[]
+      for (const h of x.history ?? []) {
+        const d = new Date(h.date)
+        if (d <= cutoff) break // newest first
+        values[d.getMonth()] += (each * h.dps_adj) / x.last_close!
+      }
+      return { name: x.name, values }
+    })
+    const shown = list.filter((s) => s.values.some((v) => v > 0))
+    // keep the categorical palette to 8 hues: fold the rest into "기타"
+    const series = shown.length > 8
+      ? [...shown.slice(0, 7), { name: '기타', values: shown.slice(7).reduce((acc, s) => acc.map((v, i) => v + s.values[i]), Array(12).fill(0) as number[]) }]
+      : shown
+    const months = Array.from({ length: 12 }, (_, i) => series.reduce((a, s) => a + s.values[i], 0))
+    return { series, total: months.reduce((a, v) => a + v, 0), paying: months.filter((v) => v > 0).length, months }
+  }, [rows, invest])
+  const option = useMemo(() => dividendCalendarOption(series, t), [series, t])
+  const best = months.indexOf(Math.max(...months))
+
+  return (
+    <Panel
+      title="월별 배당 캘린더"
+      aside={
+        <span className="panel-aside">
+          {moneyKo(invest, 'KRW')}을 {rows.length}종목에 똑같이 나눴을 때
+        </span>
+      }
+      note="최근 12개월 실제 지급 기록(배당락일이 속한 달)을 현재 주가로 환산한 세전 예상치예요. 실제 입금은 보통 배당락 후 2주~2달 뒤이고, 미국 주식은 환율 영향을 받습니다."
+    >
+      <div className="cal-summary">
+        <div>
+          <span>연 예상 배당</span>
+          <strong>{moneyKo(total, 'KRW')}</strong>
+        </div>
+        <div>
+          <span>월평균</span>
+          <strong>{moneyKo(total / 12, 'KRW')}</strong>
+        </div>
+        <div>
+          <span>배당 나오는 달</span>
+          <strong>{paying}개월</strong>
+        </div>
+        <div>
+          <span>가장 많은 달</span>
+          <strong>{total > 0 ? `${best + 1}월 · ${moneyKo(months[best], 'KRW')}` : '–'}</strong>
+        </div>
+      </div>
+      <EChart option={option} height={260} ariaLabel="월별 예상 배당" />
     </Panel>
   )
 }

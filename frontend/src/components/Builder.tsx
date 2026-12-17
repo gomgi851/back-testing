@@ -4,13 +4,18 @@ import {
   MAX_ASSETS,
   MAX_PORTFOLIOS,
   PRESETS,
+  deleteSaved,
   equalWeights,
+  listSaved,
+  loadSaved,
   newId,
   parseNum,
+  saveNamed,
   weightSum,
   yearsAgo,
   type Config,
   type PortfolioCfg,
+  type SavedEntry,
 } from '../config'
 import { moneyKo } from '../format'
 import SymbolSearch, { symbolTag } from './SymbolSearch'
@@ -23,6 +28,7 @@ type Props = {
   error: string | null
   onRun: () => void
   onPreset: (key: string) => void
+  onLoad: (cfg: Config) => void
 }
 
 const PERIODS = [
@@ -33,7 +39,14 @@ const PERIODS = [
   { label: '최대', years: 0 },
 ]
 
-export default function Builder({ cfg, setCfg, colors, loading, error, onRun, onPreset }: Props) {
+export default function Builder({ cfg, setCfg, colors, loading, error, onRun, onPreset, onLoad }: Props) {
+  const [saved, setSaved] = useState<SavedEntry[]>(listSaved)
+  const [justSaved, setJustSaved] = useState(false)
+  const save = () => {
+    setSaved(saveNamed(cfg))
+    setJustSaved(true)
+    setTimeout(() => setJustSaved(false), 1500)
+  }
   const [activeIdx, setActiveIdx] = useState(0)
   const idx = Math.min(activeIdx, cfg.portfolios.length - 1)
   const pf = cfg.portfolios[idx]
@@ -65,6 +78,34 @@ export default function Builder({ cfg, setCfg, colors, loading, error, onRun, on
               </option>
             ))}
           </select>
+        </div>
+
+        <div className="saved-row">
+          <button type="button" className="ghost-btn sm" onClick={save} disabled={!pf.assets.length}>
+            {justSaved ? '저장됨 ✓' : '현재 구성 저장'}
+          </button>
+          {saved.length > 0 && (
+            <ul className="chips-list saved-list" aria-label="저장한 포트폴리오">
+              {saved.map((e) => (
+                <li key={e.id} className="stock-chip">
+                  <button
+                    type="button"
+                    className="saved-load"
+                    title={`${e.saved_at} 저장 · ${e.count}종목 — 불러와서 실행`}
+                    onClick={() => {
+                      const c = loadSaved(e.id)
+                      if (c) onLoad(c)
+                    }}
+                  >
+                    {e.name}
+                  </button>
+                  <button type="button" aria-label={`${e.name} 저장 삭제`} onClick={() => setSaved(deleteSaved(e.id))}>
+                    ×
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         {/* ---- portfolio tabs: only when comparing several ---- */}

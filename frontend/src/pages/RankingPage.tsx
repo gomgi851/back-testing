@@ -268,7 +268,7 @@ export default function RankingPage({ active, t }: { active: boolean; t: ChartTh
                 </span>
               </span>
             }
-            note={`점수 = 평균 환원수익률^0.4 × 지속성^0.3 × 환원 성장^0.2 × 재무건전성^0.1 × 자사주 승수 × 분기배당 가점. 환원수익률은 해마다 (자사주 매입 + 배당) ÷ 현재 시가총액이며, ${
+            note={`${ready.prev_window ? `순위 옆 화살표는 1년 전 같은 길이 기간(${ready.prev_window.start}~${ready.prev_window.end}년, 점수는 ${ready.prev_window.metric_end}년까지) 순위와 비교한 변동이에요(시가총액은 현재 기준). ` : ''}점수 = 평균 환원수익률^0.4 × 지속성^0.3 × 환원 성장^0.2 × 재무건전성^0.1 × 자사주 승수 × 분기배당 가점. 환원수익률은 해마다 (자사주 매입 + 배당) ÷ 현재 시가총액이며, ${
               ready.end > ready.metric_end ? `올해(${ready.end}년)는 아직 끝나지 않아 점수는 ${ready.metric_end}년까지로 계산하고 금액에만 포함해요. ` : ''
             }자사주 매입은 KRX KIND 취득 공시의 체결 금액(스톡옵션 지급용 포함), 배당은 KIND 배당정보(사업연도 기준) 총액입니다. 자본준비금을 줄여 주는 감액배당처럼 배당정보에 오르지 않는 배당은 빠질 수 있어요.`}
           >
@@ -315,7 +315,10 @@ export default function RankingPage({ active, t }: { active: boolean; t: ChartTh
                         tabIndex={0}
                         aria-expanded={open === c.code}
                       >
-                        <td className="rank-no">{c.rank}</td>
+                        <td className="rank-no">
+                          {c.rank}
+                          <RankMove c={c} hasPrev={!!ready.prev_window} />
+                        </td>
                         <th scope="row" className="name-cell">
                           <span>
                             {c.name}
@@ -573,11 +576,11 @@ function CompanyDetail({
 const toAsset = (c: KrCompany) => ({ symbol: c.symbol, name: c.name, tag: MARKET_LABEL[c.market] })
 
 function downloadCsv(rows: KrCompany[], start: number, end: number) {
-  const head = ['순위', '회사', '종목코드', '시장', '주주환원스코어', '평균 환원수익률(%)', '총 환원(원)', '자사주 매입(원)', '배당(원)',
+  const head = ['순위', '1년 전 순위', '회사', '종목코드', '시장', '주주환원스코어', '평균 환원수익률(%)', '총 환원(원)', '자사주 매입(원)', '배당(원)',
     '자사주 비중(%)', '매입 공시(건)', '직접', '신탁', '시가총액(원)', '지속성', '환원 성장 점수', '재무건전성', '분기배당 가점']
   const num = (v: number, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : '')
   const lines = rows.map((c) =>
-    [c.rank, c.name, c.code, MARKET_LABEL[c.market], num(c.score * 100, 1), num(c.avg_tsy * 100), Math.round(c.total),
+    [c.rank, c.prev_rank ?? '', c.name, c.code, MARKET_LABEL[c.market], num(c.score * 100, 1), num(c.avg_tsy * 100), Math.round(c.total),
       Math.round(c.buyback), Math.round(c.dividend), num(c.buyback_share * 100, 1), c.buyback_count, c.direct_count,
       c.trust_count, Math.round(c.market_cap), num(c.persistence), num(c.cagr_score), num(c.health), num(c.quarterly_bonus)]
       .map((v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v)))
@@ -590,4 +593,17 @@ function downloadCsv(rows: KrCompany[], start: number, end: number) {
   a.download = `주주환원랭킹_${start}-${end}.csv`
   a.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function RankMove({ c, hasPrev }: { c: KrCompany; hasPrev: boolean }) {
+  if (!hasPrev) return null
+  if (c.prev_rank == null) return <small className="rank-move new">NEW</small>
+  const d = c.prev_rank - c.rank
+  if (!d) return <small className="rank-move">–</small>
+  return (
+    <small className={`rank-move ${d > 0 ? 'up' : 'down'}`} title={`1년 전 ${c.prev_rank}위`}>
+      {d > 0 ? '▲' : '▼'}
+      {Math.abs(d)}
+    </small>
+  )
 }
