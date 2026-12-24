@@ -1,6 +1,7 @@
 // Dark only; keep in step with the tokens in index.css. Series colors are the validated dark-mode categorical
-// slots (fixed order; colour follows the entity, never its rank).
-const SERIES = ['#2ba583', '#dd6637', '#4a8be0', '#c08a26', '#c95c9e', '#7f9440', '#9384e2', '#e0605f']
+// slots (fixed order; colour follows the entity, never its rank). None is blue or red: those mean loss and gain. The
+// last one is a pale grey, as no eighth hue stays apart from the others.
+const SERIES = ['#2ba583', '#dd6637', '#7c4bd0', '#c08a26', '#c95c9e', '#7f9440', '#9384e2', '#bccbc8']
 
 export type ChartTheme = {
   series: string[]
