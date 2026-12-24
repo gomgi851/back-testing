@@ -12,13 +12,13 @@ const TRUNK = 8
 const PAD = 16
 const PEOPLE = 'people'
 
-type Node = { id: string; name: string; sub: string; pct: number | null; x: number; y: number; loop: boolean }
+type Node = { id: string; name: string; sub: string; pct: number | null; x: number; y: number; loop: boolean; unlisted?: boolean }
 type Link = { from: string; to: string; d: string }
 type Stake = { from: string; to: string; pct: number }
 
 /**
- * Ownership tree, owners on top: every company hangs on its largest listed owner, so lines never
- * cross. Companies that own nothing listed are stacked under their owner to keep the chart narrow.
+ * Ownership tree, owners on top: every company hangs on its largest listed owner (or on the unlisted
+ * company in between, drawn as an outline), so lines never cross. Companies that own nothing listed are stacked under their owner to keep the chart narrow.
  * All other stakes appear as labels on the boxes once a company is selected.
  */
 export default function OwnershipChart({ g, selected, onSelect }: { g: GroupDetail; selected: string | null; onSelect: (code: string | null) => void }) {
@@ -57,7 +57,7 @@ export default function OwnershipChart({ g, selected, onSelect }: { g: GroupDeta
             return (
               <g
                 key={n.id}
-                className={`own-node ${role} ${n.id === PEOPLE ? 'people' : ''}`}
+                className={`own-node ${role} ${n.id === PEOPLE ? 'people' : n.unlisted ? 'unlisted' : ''}`}
                 transform={`translate(${n.x},${n.y})`}
                 tabIndex={0}
                 role="button"
@@ -111,10 +111,23 @@ export default function OwnershipChart({ g, selected, onSelect }: { g: GroupDeta
 }
 
 function layout(g: GroupDetail) {
-  const byCap = [...g.companies].sort((a, b) => b.cap - a.cap)
+  type Item = Pick<GroupDetail['companies'][number], 'code' | 'name' | 'cap' | 'person' | 'parent'> & { via?: { owned: boolean } }
+  const between = new Map<string, Item>() // unlisted owners, sized by what hangs on them
+  const edges = [...g.edges]
+  const listed = g.companies.map((c): Item => {
+    const v = c.via
+    if (!v) return { ...c, via: undefined }
+    const id = `via:${v.name}`
+    const cap = (between.get(id)?.cap ?? 0) + c.cap
+    if (v.owner && !between.has(id)) edges.push({ from: v.owner, to: id, pct: v.owner_pct ?? 0 })
+    between.set(id, { code: id, name: v.name, cap, person: 0, parent: v.owner, via: { owned: v.owner != null } })
+    edges.push({ from: id, to: c.code, pct: v.pct })
+    return { ...c, parent: id, via: undefined }
+  })
+  const byCap = [...listed, ...between.values()].sort((a, b) => b.cap - a.cap)
   const known = new Set(byCap.map((c) => c.code))
   const parentOf = new Map(byCap.map((c) => [c.code, c.parent && known.has(c.parent) ? c.parent : null]))
-  const levelOf = new Map(byCap.map((c) => [c.code, c.level]))
+  const levelOf = new Map(g.companies.map((c) => [c.code, c.level]))
   const info = new Map(byCap.map((c) => [c.code, c]))
   const loopPairs = new Set(g.loops.flatMap((l) => l.map((c, i) => `${c}>${l[(i + 1) % l.length]}`)))
   const closesLoop = new Set(
@@ -131,13 +144,14 @@ function layout(g: GroupDetail) {
   const links: Link[] = []
   const placed = new Set<string>()
   let bottom = 0
-  const pctOf = (from: string, to: string) => g.edges.find((e) => e.from === from && e.to === to)?.pct ?? 0
+  const pctOf = (from: string, to: string) => edges.find((e) => e.from === from && e.to === to)?.pct ?? 0
   const kidsOf = (code: string) => byCap.filter((k) => parentOf.get(k.code) === code && !placed.has(k.code))
   const add = (code: string, x: number, y: number, pct: number | null) => {
     const c = info.get(code)!
     placed.add(code)
     bottom = Math.max(bottom, y + H)
-    nodes.push({ id: code, name: c.name, sub: moneyShort(c.cap, 'KRW'), pct, x, y, loop: closesLoop.has(code) })
+    const sub = c.via ? (c.via.owned ? '비상장' : '비상장·기타 법인') : moneyShort(c.cap, 'KRW')
+    nodes.push({ id: code, name: c.name, sub, pct, x, y, loop: closesLoop.has(code), unlisted: !!c.via })
   }
 
   /** Place a company and everything below it from ``left`` on; returns the width used and its centre. */
@@ -200,7 +214,7 @@ function layout(g: GroupDetail) {
 
   const stakes: Stake[] = [
     ...(family.length ? byCap.filter((c) => c.person >= 0.1).map((c) => ({ from: PEOPLE, to: c.code, pct: c.person })) : []),
-    ...g.edges.filter((e) => e.pct >= 0.1),
+    ...edges.filter((e) => e.pct >= 0.1),
   ]
   return { nodes, links, stakes, width: x - COL_GAP * 1.5 + PAD, height: bottom + PAD }
 }

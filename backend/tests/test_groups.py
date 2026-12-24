@@ -60,6 +60,35 @@ def test_circular_holding_and_look_through():
     assert d["head"] == "정몽구"
 
 
+def test_unlisted_company_between_two_listed_ones():
+    market = {"267250": {"name": "HD현대", "cap": 100.0}, "267270": {"name": "HD건설기계", "cap": 50.0}}
+    owners = {"267250": _own(("정몽준", 23.0), total=23.0), "267270": _own(("HD현대사이트솔루션", 36.0), total=36.0)}
+    d = G.analyze("hd", market, owners)
+    c = {x["code"]: x for x in d["companies"]}
+    assert c["267270"]["via"] == {"name": "HD현대사이트솔루션", "pct": 36.0, "owner": "267250", "owner_pct": 100.0}
+    assert c["267250"]["via"] is None and c["267270"]["parent"] is None
+    s = {x["key"]: x for x in G.signals("267270", d, None)}
+    assert s["duplicate"]["status"] == "warn" and "HD현대 · HD현대사이트솔루션" in s["duplicate"]["value"]
+
+
+def test_outside_owner_has_no_listed_parent():
+    market = {"028260": {"name": "삼성물산", "cap": 100.0}, "012750": {"name": "에스원", "cap": 10.0}}
+    owners = {"028260": _own(("이재용", 22.0)), "012750": _own(("Secom Co Ltd", 28.8))}
+    d = G.analyze("samsung", market, owners)
+    c = {x["code"]: x for x in d["companies"]}
+    assert c["012750"]["via"] == {"name": "Secom Co Ltd", "pct": 28.8, "owner": None, "owner_pct": None}
+    s = {x["key"]: x for x in G.signals("012750", d, None)}
+    assert s["duplicate"] | {"why": ""} == {"key": "duplicate", "title": "상장 모회사", "status": "ok", "value": "확인 안 됨 · 최대주주 Secom Co Ltd 28.8%", "why": ""}
+
+
+def test_listed_owner_without_data_is_not_drawn_as_unlisted():
+    market = {"000880": {"name": "한화", "cap": 10.0}, "088350": {"name": "한화생명", "cap": 10.0},
+              "000370": {"name": "한화손해보험", "cap": 5.0}}
+    owners = {"000880": _own(("김승연", 12.0)), "000370": _own(("한화생명보험", 51.0))}
+    c = {x["code"]: x for x in G.analyze("hanwha", market, owners)["companies"]}
+    assert c["000370"]["via"] is None
+
+
 def test_signals():
     s = {x["key"]: x for x in G.signals("000270", hyundai(), _own(flt=20.0))}
     assert s["loop"]["status"] == s["duplicate"]["status"] == s["float"]["status"] == s["gap"]["status"] == "warn"

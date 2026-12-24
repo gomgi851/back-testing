@@ -220,7 +220,7 @@ function GroupPanel({ id, active }: { id: string; active: boolean }) {
           균등 백테스트
         </button>
       }
-      note="구조도의 %는 바로 위 주주의 지분이고, 선은 가장 큰 상장 주주(맨 위는 개인)만 이었어요. 선이 없는 회사는 비상장사나 외부 회사가 최대주주예요. 지분율은 최대주주·특수관계인 신고 기준(보통주)이에요. 리츠와 아주 작은 계열사도 뺐습니다. 상장 지분 가치는 보유 지분율 × 상대 회사 시가총액이며, 지주사의 자체 사업·비상장 자회사·빚·우선주는 넣지 않았어요. 보험사가 가진 지분에는 보험 계약자의 몫도 섞여 있습니다."
+      note="구조도의 %는 바로 위 주주의 지분이고, 선은 가장 큰 상장 주주(맨 위는 개인)만 이었어요. 개인 지분 합계보다 많이 가진 최대주주가 비상장사나 외부 회사면 테두리만 있는 상자로 넣었고, 그 위 주주는 100% 보유가 확인된 곳만 이었어요. 지분율은 최대주주·특수관계인 신고 기준(보통주)이에요. 리츠와 아주 작은 계열사도 뺐습니다. 상장 지분 가치는 보유 지분율 × 상대 회사 시가총액이며, 지주사의 자체 사업·비상장 자회사·빚·우선주는 넣지 않았어요. 보험사가 가진 지분에는 보험 계약자의 몫도 섞여 있습니다."
     >
       <div className="div-kpis four">
         <Kpi label="상장사 시가총액 합" value={won(g.total_cap)} sub={`그중 ${share(g.double_counted)}는 계열사끼리 가진 몫`} />
@@ -292,6 +292,10 @@ function GroupPanel({ id, active }: { id: string; active: boolean }) {
                     <>
                       {names[c.parent]} {p1(c.holders.find((h) => h.code === c.parent)?.pct)}
                     </>
+                  ) : c.via?.owner ? (
+                    <span title={`${c.via.name}을 통해 보유`}>
+                      {names[c.via.owner]} {p1((c.via.pct * (c.via.owner_pct ?? 0)) / 100)}
+                    </span>
                   ) : (
                     <span className="muted">–</span>
                   )}

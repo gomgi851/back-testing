@@ -1552,6 +1552,10 @@ input[type='checkbox'] {
   stroke: transparent;
   stroke-width: 1.5;
 }
+.own-node.unlisted rect {
+  fill: var(--bg);
+  stroke: var(--mark);
+}
 .own-node:hover rect {
   fill: var(--raise-2);
 }
@@ -2333,7 +2337,8 @@ input[type='checkbox'] {
 }
 @container monthly (max-width: 760px) {
   .tbl.monthly,
-  .monthly tbody {
+  .monthly tbody,
+  .monthly tfoot {
     display: block;
   }
   .monthly thead {
@@ -2343,18 +2348,18 @@ input[type='checkbox'] {
     height: 1px;
     overflow: hidden;
   }
-  .monthly tbody tr {
+  .monthly :is(tbody, tfoot) tr {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 3px;
     margin-bottom: 16px;
   }
-  .tbl.monthly tbody tr > * {
+  .tbl.monthly :is(tbody, tfoot) tr > * {
     min-width: 0;
     padding: 7px 1px;
     border: 0;
   }
-  .table-wrap > .tbl.monthly > tbody > tr > :first-child {
+  .table-wrap > .tbl.monthly > :is(tbody, tfoot) > tr > :first-child {
     position: static;
     grid-area: 1 / 1 / 2 / 4;
   }
@@ -2378,13 +2383,42 @@ input[type='checkbox'] {
   }
 }
 @container monthly (max-width: 315px) {
-  .monthly tbody tr {
+  .monthly :is(tbody, tfoot) tr {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
-  .table-wrap > .tbl.monthly > tbody > tr > :first-child {
+  .table-wrap > .tbl.monthly > :is(tbody, tfoot) > tr > :first-child {
     grid-column: 1 / 3;
   }
   .monthly td.em {
+    grid-column: 3 / 5;
+  }
+}
+/* amounts are wider than percentages */
+.div-heat :is(td, tfoot th) {
+  padding-inline: 2px;
+}
+.div-heat tbody td {
+  font-size: 13px;
+}
+@container monthly (max-width: 760px) {
+  .div-heat tbody td {
+    font-size: 14px;
+  }
+  .div-heat tfoot td {
+    color: var(--text-2);
+  }
+  .monthly.div-heat tfoot td > span {
+    color: var(--text-3);
+  }
+}
+@container monthly (max-width: 400px) {
+  .monthly.div-heat :is(tbody, tfoot) tr {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .table-wrap > .tbl.monthly.div-heat > :is(tbody, tfoot) > tr > :first-child {
+    grid-column: 1 / 3;
+  }
+  .monthly.div-heat td.em {
     grid-column: 3 / 5;
   }
 }

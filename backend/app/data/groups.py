@@ -78,8 +78,15 @@ ALIASES = {
     "현대자동차": "005380", "현대차": "005380", "기아자동차": "000270", "엘지": "003550", "LG": "003550",
     "엘지화학": "051910", "엘지전자": "066570", "한화생명보험": "088350", "한화손해보험": "000370",
     "HD한국조선해양": "009540", "한국조선해양": "009540", "에이치디한국조선해양": "009540",
-    "에이치디현대": "267250", "현대중공업지주": "267250", "HD현대사이트솔루션": "",
+    "에이치디현대": "267250", "현대중공업지주": "267250",
     "포스코홀딩스": "005490", "POSCO홀딩스": "005490", "포스코": "005490", "롯데지주": "004990",
+}
+# Unlisted affiliates that sit between two listed ones: {name in filings: (listed owner, its stake %)}.
+# Only wholly owned ones, checked against press reports on 2026-12-25. They link the diagram and the
+# "listed parent" signal; the look-through and listed-stake metrics still leave them out.
+UNLISTED = {
+    "HD현대사이트솔루션": ("267250", 100.0), "에이치디현대사이트솔루션": ("267250", 100.0),
+    "한화자산운용": ("088350", 100.0),
 }
 _FOUNDATION = ("재단", "학원", "장학", "대학", "복지", "문화", "학술원")
 
@@ -203,6 +210,19 @@ def _kind(name: str) -> str:
     return "company"
 
 
+def _via(co: dict, codes: list[str], market: dict[str, dict]) -> dict | None:
+    """The unlisted or outside company that is the largest holder of ``co``, with its listed owner if known."""
+    top = max(co["holders"], key=lambda h: h["pct"], default=None)
+    if not top or top["kind"] != "company" or top["pct"] < max(5, co["person"]):
+        return None
+    if top["name"] in ALIASES or any(top["name"] == m["name"] for m in market.values()):
+        return None  # a listed affiliate whose own shareholder table could not be loaded
+    owner, pct = UNLISTED.get(top["name"], (None, None))
+    if owner not in codes:
+        owner = pct = None
+    return {"name": top["name"], "pct": top["pct"], "owner": owner, "owner_pct": pct}
+
+
 def analyze(group: str, market: dict[str, dict], owners: dict[str, dict]) -> dict:
     """Combine market caps and shareholder tables into the group's structure. Pure function."""
     g = GROUPS[group]
@@ -256,6 +276,7 @@ def analyze(group: str, market: dict[str, dict], owners: dict[str, dict]) -> dic
         j = int(np.argmax(stakes[i])) if n else 0
         parent[c] = codes[j] if n and stakes[i, j] >= 0.05 and c != g["root"] else None
         co["parent"] = parent[c]
+        co["via"] = None if parent[c] or c == g["root"] else _via(co, codes, market)
         co["look_through"] = round(float(look[i]) * 100, 2)
         co["listed_stakes"] = round(float(listed_value[i]))
         co["listed_ratio"] = round(float(listed_value[i] / cap[i]), 4) if cap[i] else None
@@ -386,8 +407,14 @@ def signals(code: str, structure: dict | None, own: dict | None) -> list[dict]:
         names = {c["code"]: c["name"] for c in structure["companies"]}
         parent = co["parent"]
         pct = next((h["pct"] for h in co["holders"] if h["code"] == parent), 0.0) if parent else 0.0
-        add("duplicate", "상장 모회사", pct >= 20,
-            f"{names[parent]} · {pct:.1f}% 보유" if parent else "없음",
+        value = f"{names[parent]} · {pct:.1f}% 보유" if parent else "없음"
+        via = co["via"]
+        if via and via["owner"]:
+            pct = via["pct"] * via["owner_pct"] / 100
+            value = f"{names[via['owner']]} · {via['name']}을 통해 {pct:.1f}% 보유"
+        elif via:
+            value = f"확인 안 됨 · 최대주주 {via['name']} {via['pct']:.1f}%"
+        add("duplicate", "상장 모회사", pct >= 20, value,
             "모회사와 자회사가 함께 상장되면 같은 이익이 두 번 거래되고, 두 회사 주주의 이해가 엇갈릴 수 있어요.")
         ratio = co["listed_ratio"] or 0.0
         add("holding", "상장 계열사 지분", ratio >= 0.5, f"시가총액의 {ratio * 100:.0f}%",

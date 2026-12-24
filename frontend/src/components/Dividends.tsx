@@ -166,42 +166,47 @@ function CalendarPanel({ port, ccy, t }: { port: SeriesResult; ccy: Currency; t:
       title="월별 배당 캘린더"
       note="배당락일이 속한 달 기준이에요. 색이 진할수록 많이 받은 달이에요. 실제 입금은 보통 몇 주 뒤예요."
     >
-      <div className="table-wrap">
-        <table className="tbl heat div-heat">
-          <thead>
-            <tr>
-              <th scope="col">연도</th>
+      <div className="table-wrap monthly-wrap">
+        <table className="tbl heat div-heat monthly" role="table" aria-label="월별 배당 캘린더">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">연도</th>
               {MONTHS.map((m) => (
-                <th scope="col" key={m}>
+                <th role="columnheader" scope="col" key={m}>
                   {m}월
                 </th>
               ))}
-              <th scope="col">합계</th>
+              <th role="columnheader" scope="col">합계</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {years.map((y) => {
               const row = grid.get(y)!
               return (
-                <tr key={y}>
-                  <th scope="row">{y}</th>
+                <tr role="row" key={y}>
+                  <th role="rowheader" scope="row">{y}</th>
                   {row.map((v, i) => (
-                    <td key={i} style={cell(v)} title={v > 0 ? money(v, ccy) : undefined}>
+                    <td role="cell" key={i} style={cell(v)} title={v > 0 ? money(v, ccy) : undefined}>
+                      <span aria-hidden="true">{i + 1}월</span>
                       {v > 0 ? moneyShort(v, ccy) : ''}
                     </td>
                   ))}
-                  <td className="em">{moneyShort(row.reduce((a, b) => a + b, 0), ccy)}</td>
+                  <td role="cell" className="em">
+                    <span aria-hidden="true">합계</span>{moneyShort(row.reduce((a, b) => a + b, 0), ccy)}
+                  </td>
                 </tr>
               )
             })}
           </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row">지급 횟수</th>
+          <tfoot role="rowgroup">
+            <tr role="row">
+              <th role="rowheader" scope="row">지급 횟수</th>
               {payMonths.map((n, i) => (
-                <td key={i}>{n ? `${n}회` : ''}</td>
+                <td role="cell" key={i}>
+                  <span aria-hidden="true">{i + 1}월</span>{n ? `${n}회` : ''}
+                </td>
               ))}
-              <td />
+              <td role="cell" className="em" />
             </tr>
           </tfoot>
         </table>

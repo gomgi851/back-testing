@@ -463,6 +463,8 @@ export type GroupCompany = {
   cap: number
   level: number
   parent: string | null
+  /** largest holder when it is not a listed affiliate; owner: the listed company that owns it, if known */
+  via?: { name: string; pct: number; owner: string | null; owner_pct: number | null } | null
   control: number | null
   float: number | null
   person: number
