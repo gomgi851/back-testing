@@ -186,7 +186,7 @@ function StockDetail({ x, t }: { x: StockDividends; t: ChartTheme }) {
   const c = (x.currency ?? 'USD') as Currency
   const color = t.series[0]
   const dps = useMemo(() => dpsOption(p, c, color, t), [p, c, color, t])
-  const yld = useMemo(() => yieldHistoryOption(p, t.series[2], t), [p, t])
+  const yld = useMemo(() => yieldHistoryOption(p, color, t), [p, color, t])
   const [limit, setLimit] = useState(PAGE)
   const hist = x.history ?? []
   const hasSplit = hist.some((h) => Math.abs(h.dps - h.dps_adj) > 1e-9)
@@ -208,6 +208,12 @@ function StockDetail({ x, t }: { x: StockDividends; t: ChartTheme }) {
         <div className="sub-chart">
           <div className="sub-chart-head">
             <h4>연도별 배당수익률</h4>
+            {p.avg_yield_5y != null && (
+              <span className="muted">
+                <span className="line-key dashed" aria-hidden />
+                5년 평균 {pct2(p.avg_yield_5y)}
+              </span>
+            )}
           </div>
           <EChart option={yld} height={240} ariaLabel={`${x.name} 연도별 배당수익률`} />
         </div>
@@ -220,7 +226,7 @@ function StockDetail({ x, t }: { x: StockDividends; t: ChartTheme }) {
             {hist.length.toLocaleString()}회
           </span>
         </div>
-        <div className="table-wrap tall">
+        <div className="table-wrap">
           <table className="tbl ledger">
             <thead>
               <tr>

@@ -106,7 +106,7 @@ function AnnualPanel({ r, port, ccy, t }: { r: BacktestResult; port: SeriesResul
       {view === 'chart' ? (
         <EChart option={opt} height={260} ariaLabel="연도별 배당금 차트" />
       ) : (
-        <div className="table-wrap tall">
+        <div className="table-wrap">
           <table className="tbl">
             <thead>
               <tr>
@@ -166,7 +166,7 @@ function CalendarPanel({ port, ccy, t }: { port: SeriesResult; ccy: Currency; t:
       title="월별 배당 캘린더"
       note="배당락일이 속한 달 기준이에요. 색이 진할수록 많이 받은 달이에요. 실제 입금은 보통 몇 주 뒤예요."
     >
-      <div className="table-wrap tall">
+      <div className="table-wrap">
         <table className="tbl heat div-heat">
           <thead>
             <tr>
@@ -379,7 +379,7 @@ export function ShareholderReturnPanel({
   const cur = data && (data[sel]?.available ? data[sel] : data[avail[0]])
   const payoutOpt = useMemo(() => (cur ? payoutOption(cur, t) : null), [cur, t])
   const sharesOpt = useMemo(
-    () => (cur && Object.keys(cur.shares_by_year ?? {}).length > 1 ? sharesOption(cur, t.series[4], t) : null),
+    () => (cur && Object.keys(cur.shares_by_year ?? {}).length > 1 ? sharesOption(cur, t.series[0], t) : null),
     [cur, t],
   )
 
@@ -441,8 +441,8 @@ export function ShareholderReturnPanel({
                           <td>{pct(f.total_payout_ratio)}</td>
                           <td>{pct(f.payout_ratio)}</td>
                           <td>{pct(f.buyback_share)}</td>
-                          <td className={shareTone(f.shares_change_1y)}>{pct2(f.shares_change_1y, true)}</td>
-                          <td className={shareTone(f.shares_cagr_3y)}>{pct2(f.shares_cagr_3y, true)}</td>
+                          <td>{pct2(f.shares_change_1y, true)}</td>
+                          <td>{pct2(f.shares_cagr_3y, true)}</td>
                         </>
                       ) : (
                         <td colSpan={9} className="muted center">
@@ -480,7 +480,7 @@ export function ShareholderReturnPanel({
                     <h4>발행주식 수 추이</h4>
                     {cur.shares_cagr_5y != null && (
                       <span className="muted">
-                        5년 연평균 <b className={`mono ${shareTone(cur.shares_cagr_5y)}`}>{pct2(cur.shares_cagr_5y, true)}</b>
+                        5년 연평균 <b className="mono">{pct2(cur.shares_cagr_5y, true)}</b>
                       </span>
                     )}
                   </div>
@@ -494,9 +494,6 @@ export function ShareholderReturnPanel({
     </Panel>
   )
 }
-
-/** Fewer shares is good for holders: shrinking share count shows as gain (red), dilution as blue. */
-const shareTone = (v: number | null | undefined) => (v == null ? '' : v < 0 ? 'up' : v > 0 ? 'down' : '')
 
 // --------------------------------------------------------------------------- //
 // Ledger
@@ -580,7 +577,7 @@ function DividendLedger({ r, port, ccy, t }: { r: BacktestResult; port: SeriesRe
       {rows.length === 0 ? (
         <p className="muted center pad">해당 조건의 배당 내역이 없어요.</p>
       ) : (
-        <div className="table-wrap tall">
+        <div className="table-wrap">
           <table className="tbl ledger named">
             <thead>
               <tr>

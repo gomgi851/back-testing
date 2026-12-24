@@ -248,15 +248,15 @@ function ReturnsTab({ r, t }: { r: BacktestResult; t: ChartTheme }) {
 }
 
 function RiskTab({ r, t }: { r: BacktestResult; t: ChartTheme }) {
-  const dd = useMemo(() => drawdownOption(r, t), [r, t])
   const [key, setKey] = useState(r.series[0].key)
   const s = r.series.find((x) => x.key === key) ?? r.series[0]
+  const dd = useMemo(() => drawdownOption(r, t, s.key), [r, t, s.key])
   return (
     <>
-      <Panel title="고점 대비 하락률">
+      <Panel title="고점 대비 하락률" aside={<SeriesSelect series={r.series} value={s.key} onChange={setKey} />}>
         <EChart option={dd} height={300} ariaLabel="낙폭 차트" />
       </Panel>
-      <Panel title="큰 하락 구간 Top 5" aside={<SeriesSelect series={r.series} value={key} onChange={setKey} />}>
+      <Panel title="큰 하락 구간" aside={<span className="panel-aside">{s.name}</span>}>
         <DrawdownTable s={s} />
       </Panel>
     </>
@@ -401,7 +401,7 @@ function AnnualTable({ series, t }: { series: SeriesResult[]; t: ChartTheme }) {
     .sort()
     .reverse()
   return (
-    <div className="table-wrap tall">
+    <div className="table-wrap">
       <table className="tbl">
         <thead>
           <tr>
@@ -548,7 +548,7 @@ function MonthlyHeatmap({ s, t }: { s: SeriesResult; t: ChartTheme }) {
     return { background: `color-mix(in oklab, ${v >= 0 ? t.up : t.down} ${Math.round(k * 55)}%, transparent)` }
   }
   return (
-    <div className="table-wrap tall">
+    <div className="table-wrap">
       <table className="tbl heat">
         <thead>
           <tr>

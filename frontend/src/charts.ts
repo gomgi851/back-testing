@@ -176,7 +176,8 @@ export function growthOption(r: BacktestResult, t: ChartTheme, log: boolean, yea
   }
 }
 
-export function drawdownOption(r: BacktestResult, t: ChartTheme): EChartsOption {
+/** One series in front, filled; the others stay behind it as faint lines for reference. */
+export function drawdownOption(r: BacktestResult, t: ChartTheme, focus: string): EChartsOption {
   return {
     ...base(t),
     grid: { left: 8, right: 56, top: 36, bottom: 28 },
@@ -193,10 +194,11 @@ export function drawdownOption(r: BacktestResult, t: ChartTheme): EChartsOption 
       data: r.timeseries.drawdowns[s.key],
       showSymbol: false,
       sampling: 'lttb',
-      lineStyle: { width: s.kind === 'portfolio' ? 2 : 1, opacity: s.kind === 'portfolio' ? 1 : 0.55 },
+      z: s.key === focus ? 3 : 2,
+      lineStyle: { width: s.key === focus ? 1.8 : 1, opacity: s.key === focus ? 1 : 0.35 },
       itemStyle: { color: seriesColor(s, t) },
-      areaStyle: s.key === 'p1' ? { color: seriesColor(s, t) + '26' } : undefined,
-      emphasis: { focus: 'series' },
+      areaStyle: s.key === focus ? { color: seriesColor(s, t) + '2e', origin: 'end' } : undefined,
+      emphasis: { disabled: true },
     })),
   }
 }
@@ -392,7 +394,8 @@ export function yieldHistoryOption(p: DividendProfile, color: string, t: ChartTh
                 symbol: 'none',
                 silent: true,
                 lineStyle: { color: t.neutral, type: [4, 4], width: 1 },
-                label: { formatter: '5년 평균', position: 'insideStartTop', backgroundColor: t.surface, padding: [1, 4], color: t.textMuted, fontSize: 11 },
+                label: { show: false },
+                precision: 6, // the default rounds to 2 decimals, which drew 2.84% at 3%
                 data: [{ yAxis: p.avg_yield_5y }],
               }
             : undefined,

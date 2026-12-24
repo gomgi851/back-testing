@@ -100,7 +100,7 @@ export default function GroupsPage({ active, t }: { active: boolean; t: ChartThe
       {view === 'splits' && <Splits active={active} t={t} />}
       {view === 'issues' && (
         <>
-          <Issues rows={rows} />
+          <Issues rows={rows} toSplits={() => setView('splits')} />
           <Rules />
         </>
       )}
@@ -484,14 +484,14 @@ function Splits({ active, t }: { active: boolean; t: ChartTheme }) {
 }
 
 /** The usual complaints about Korean stocks, each with a number from the tables above. */
-function Issues({ rows }: { rows: GroupRow[] }) {
+function Issues({ rows, toSplits }: { rows: GroupRow[]; toSplits: () => void }) {
   const ready = rows.filter((r) => r.ready)
   const max = (f: (r: GroupRow) => number) => (ready.length ? ready.reduce((a, b) => (f(b) > f(a) ? b : a)) : null)
   const dup = max((r) => r.double_counted ?? 0)
   const gap = max((r) => (r.head ? (r.control ?? 0) - (r.family_look_through ?? 0) : -1))
   const hold = ready.filter((r) => (r.root?.listed_ratio ?? 0) > 1)
   const loop = ready.filter((r) => r.loops)
-  const items: { title: string; fact: string | null; text: string; check: string }[] = [
+  const items: { title: string; fact: string | null; text: string; check: string; more?: { label: string; go: () => void } }[] = [
     {
       title: '중복상장',
       fact: dup && `${dup.name} 그룹 시총의 ${share(dup.double_counted)}가 계열사끼리 가진 몫`,
@@ -518,13 +518,15 @@ function Issues({ rows }: { rows: GroupRow[] }) {
     },
     {
       title: '물적분할 뒤 상장',
-      fact: '분할 사례 탭에서 확인',
+      fact: null,
+      more: { label: '분할 사례 보기', go: toSplits },
       text: '성장 사업을 보고 샀는데 그 사업이 자회사로 떨어져 나가 따로 상장하면, 기존 주주의 몫이 줄어듭니다.',
       check: '큰돈이 필요한 성장 사업이 회사 안에 있다면, 자금을 어떻게 마련할 계획인지 살펴보세요.',
     },
     {
       title: '인색한 주주환원',
-      fact: '주주환원 랭킹에서 비교',
+      fact: null,
+      more: { label: '주주환원 랭킹 보기', go: () => navigate('/ranking') },
       text: '번 돈을 배당이나 소각으로 돌려주지 않고 쌓아 두면 자본이 놀아 ROE가 낮아져요. 낮은 PBR의 흔한 이유입니다.',
       check: '자사주는 사는 것보다 소각하는지가 중요해요. 발행주식 수가 실제로 줄었는지 확인하세요.',
     },
@@ -532,16 +534,6 @@ function Issues({ rows }: { rows: GroupRow[] }) {
   return (
     <Panel
       title="한국 주식의 문제점"
-      aside={
-        <span className="link-row">
-          <button type="button" className="ghost-btn sm" onClick={() => navigate('/ranking')}>
-            주주환원 랭킹
-          </button>
-          <button type="button" className="ghost-btn sm" onClick={() => navigate('/value')}>
-            가치투자
-          </button>
-        </span>
-      }
     >
       <div className="checklist">
         {items.map((x) => (
@@ -552,6 +544,11 @@ function Issues({ rows }: { rows: GroupRow[] }) {
             </summary>
             <p>{x.text}</p>
             <p className="issue-check">{x.check}</p>
+            {x.more && (
+              <button type="button" className="ghost-btn sm" onClick={x.more.go}>
+                {x.more.label}
+              </button>
+            )}
           </details>
         ))}
       </div>

@@ -1065,10 +1065,6 @@ input[type='checkbox'] {
   overflow-x: auto;
   scrollbar-width: thin;
 }
-.table-wrap.tall {
-  max-height: 560px;
-  overflow-y: auto;
-}
 .table-wrap.short {
   max-height: 300px;
   overflow-y: auto;
@@ -1102,7 +1098,6 @@ input[type='checkbox'] {
   color: var(--text-3);
   font-size: 13px;
 }
-.table-wrap.tall thead th,
 .table-wrap.short thead th {
   position: sticky;
   top: 0;
@@ -1142,6 +1137,11 @@ input[type='checkbox'] {
 }
 .v-name .line-key {
   margin: 0;
+}
+.line-key.dashed {
+  height: 0;
+  border-top: 2px dashed var(--text-3);
+  background: none;
 }
 .line-key.dotted {
   border-top: 2px dotted var(--text-3);
@@ -1381,15 +1381,37 @@ input[type='checkbox'] {
 }
 .check-card summary {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 1fr auto 12px;
   align-items: center;
-  gap: 0 16px;
+  gap: 0 14px;
   padding: 14px 0;
   cursor: pointer;
   list-style: none;
 }
 .check-card summary::-webkit-details-marker {
   display: none;
+}
+.check-card summary::after,
+.rules summary::after {
+  content: '';
+  flex: none;
+  grid-area: 1 / 3;
+  align-self: center;
+  justify-self: end;
+  width: 7px;
+  height: 7px;
+  margin: -3px 2px 0 0;
+  border: solid var(--text-3);
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(45deg);
+}
+.check-card[open] summary::after,
+.rules details[open] summary::after {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+.check-card .ghost-btn {
+  margin-bottom: 16px;
 }
 .check-head {
   display: flex;
@@ -1412,8 +1434,8 @@ input[type='checkbox'] {
   color: var(--warn);
 }
 .check-card.fail .check-icon {
-  background: rgb(90 155 255 / 0.18);
-  color: var(--down);
+  background: var(--raise-2);
+  color: var(--text-3);
 }
 .check-title {
   font-weight: 600;
@@ -1665,6 +1687,9 @@ input[type='checkbox'] {
   color: var(--text-3);
 }
 .rules summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
   font-weight: 600;
   cursor: pointer;
   list-style: none;
@@ -1870,9 +1895,6 @@ input[type='checkbox'] {
     z-index: 1;
     background: var(--bg);
   }
-  .table-wrap.tall > .tbl > thead > tr > :first-child {
-    z-index: 3 !important;
-  }
 }
 @media (max-width: 760px) {
   :root {
@@ -1992,8 +2014,23 @@ input[type='checkbox'] {
     max-width: none;
   }
   .tbl:not(.rank-tbl) .name-cell > span:last-child {
-    max-width: 132px;
-    white-space: normal;
+    overflow: hidden;
+    max-width: 128px;
+    text-overflow: ellipsis;
+  }
+  .sub-chart-head {
+    flex-wrap: nowrap;
+  }
+  .sub-chart-head h4 {
+    flex: none;
+  }
+  .sub-chart-head > select {
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+  .tbl:not(.rank-tbl) .name-cell small {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .holding-list li {
     grid-template-columns: 1fr auto;
