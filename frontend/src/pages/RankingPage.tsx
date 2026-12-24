@@ -13,7 +13,7 @@ import {
 import { krYearlyOption, rankHistoryOption } from '../charts'
 import EChart from '../components/EChart'
 import { Panel } from '../components/Panel'
-import { moneyKo, moneyShort, pct } from '../format'
+import { moneyKo, moneyShort, pct, pct2 } from '../format'
 import { navigate, sendToBacktest } from '../router'
 import type { ChartTheme } from '../theme'
 
@@ -201,7 +201,7 @@ export default function RankingPage({ active, t }: { active: boolean; t: ChartTh
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="회사명 또는 종목코드"
+            placeholder="회사 검색"
             aria-label="회사 검색"
           />
         </label>
@@ -326,7 +326,7 @@ export default function RankingPage({ active, t }: { active: boolean; t: ChartTh
                           </span>
                         </th>
                         <td className="em accent-text">{(c.score * 100).toFixed(1)}</td>
-                        <td>{pct(c.avg_tsy)}</td>
+                        <td>{pct2(c.avg_tsy)}</td>
                         <td className="em">{moneyShort(c.total, 'KRW')}</td>
                         <td>{c.buyback ? moneyShort(c.buyback, 'KRW') : '–'}</td>
                         <td>{c.dividend ? moneyShort(c.dividend, 'KRW') : '–'}</td>
@@ -464,7 +464,7 @@ function CompanyDetail({
   const option = useMemo(() => krYearlyOption(c.yearly, metricEnd, t), [c.yearly, metricEnd, t])
 
   const parts: [string, string, string][] = [
-    ['평균 환원수익률', pct(c.avg_tsy), '연평균'],
+    ['평균 환원수익률', pct2(c.avg_tsy), '연평균'],
     ['지속성', `${(c.persistence * 100).toFixed(0)}점`, `배당 ${c.dividend_years}/${c.metric_years}년 · 자사주 ${c.buyback_years}/${c.metric_years}년`],
     ['환원 성장', `${c.cagr_score.toFixed(2)}`, `연 ${pct(c.cagr, true)}`],
     ['재무건전성', c.health.toFixed(2), '최대 1.2'],

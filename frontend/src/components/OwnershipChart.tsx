@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useLayoutEffect, useMemo, useRef } from 'react'
 import type { GroupDetail } from '../api'
 import { moneyShort } from '../format'
 
@@ -23,6 +23,13 @@ type Stake = { from: string; to: string; pct: number }
  */
 export default function OwnershipChart({ g, selected, onSelect }: { g: GroupDetail; selected: string | null; onSelect: (code: string | null) => void }) {
   const { nodes, links, stakes, width, height } = useMemo(() => layout(g), [g])
+  const wrap = useRef<HTMLDivElement>(null)
+  // on narrow screens the map scrolls sideways: start at the top owner, not at the left edge
+  useLayoutEffect(() => {
+    const el = wrap.current
+    const top = nodes.find((n) => n.id === PEOPLE) ?? nodes.find((n) => n.y === PAD)
+    if (el && top) el.scrollLeft = ((top.x + W / 2) / width) * el.scrollWidth - el.clientWidth / 2
+  }, [nodes, width])
   const owners = new Map(stakes.filter((s) => s.to === selected).map((s) => [s.from, s.pct]))
   const owned = new Map(stakes.filter((s) => s.from === selected).map((s) => [s.to, s.pct]))
   const touches = (l: Link) => selected != null && (l.from === selected || l.to === selected)
@@ -30,7 +37,7 @@ export default function OwnershipChart({ g, selected, onSelect }: { g: GroupDeta
 
   return (
     <>
-      <div className="own-wrap">
+      <div className="own-wrap" ref={wrap}>
         <svg
           className="own-svg"
           viewBox={`0 0 ${width} ${height}`}

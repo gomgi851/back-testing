@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { fetchFundamentals, type BacktestResult, type Fundamentals, type SeriesResult } from '../api'
 import { dividendOption, dpsOption, payoutOption, seriesColor, sharesOption } from '../charts'
-import { money, moneyKo, moneyShort, pct, type Currency } from '../format'
+import { money, moneyKo, moneyShort, pct, pct2, type Currency } from '../format'
 import type { ChartTheme } from '../theme'
 import EChart from './EChart'
-import { Panel, pfVar } from './Panel'
+import { Panel, pfVar, Seg } from './Panel'
 import { navigate } from '../router'
 
 type Props = { r: BacktestResult; t: ChartTheme; ccy: Currency }
@@ -29,18 +29,6 @@ export default function DividendTab({ r, t, ccy }: Props) {
         <div className="panel empty-panel">이 기간에 받은 배당금이 없어요.</div>
       )}
       {anyPayer && <StockDividendPanel r={r} port={port} ccy={ccy} t={t} />}
-      <section className="link-card">
-        <div>
-          <b>주주환원·자사주</b>
-        </div>
-        <button
-          type="button"
-          className="ghost-btn"
-          onClick={() => navigate('/buyback', `?s=${r.assets.map((a) => a.symbol).join(',')}`)}
-        >
-          보기 →
-        </button>
-      </section>
       {(port.dividend_ledger?.length ?? 0) > 0 && <DividendLedger r={r} port={port} ccy={ccy} t={t} />}
     </>
   )
@@ -55,17 +43,17 @@ function IncomeKpis({ r, st: port, ccy, t }: { r: BacktestResult; st: SeriesResu
   const final = port.metrics.final_value
   const effect = reinvest ? final - st.alt_final_value : st.alt_final_value - final
   const cells: [string, ReactNode, ReactNode][] = [
-    ['누적 배당금', moneyKo(st.total, ccy), <>투자원금의 {pct(st.payback)} 회수</>],
+    ['누적 배당금', moneyKo(st.total, ccy), <>투자원금의 {pct(st.payback)}</>],
     ['최근 12개월 배당', moneyKo(st.ttm, ccy), <>월평균 {moneyKo(st.ttm_monthly_avg, ccy)}</>],
     [
-      '예상 연 배당 (향후 12개월)',
+      '예상 연 배당',
       moneyKo(st.forward_annual, ccy),
-      <>월 {moneyKo(st.forward_annual / 12, ccy)} · 현재 보유 기준</>,
+      <>월 {moneyKo(st.forward_annual / 12, ccy)}</>,
     ],
-    ['현재 배당수익률', pct(st.forward_yield), <>평가금액 대비 예상 배당</>],
-    ['원금 대비 배당률 (YoC)', pct(st.yoc_ttm), <>최근 12개월 배당 ÷ 투자원금</>],
+    ['현재 배당수익률', pct2(st.forward_yield), <>평가금액 대비</>],
+    ['원금 대비 배당률', pct2(st.yoc_ttm), <>최근 12개월</>],
     reinvest
-      ? ['배당 재투자 효과', <span className={effect >= 0 ? 'up' : 'down'}>{signedKo(effect, ccy)}</span>, <>현금으로 받았다면 {moneyKo(st.alt_final_value, ccy)}</>]
+      ? ['배당 재투자 효과', <span className={effect >= 0 ? 'up' : 'down'}>{signedKo(effect, ccy)}</span>, <>현금 보유 시 {moneyKo(st.alt_final_value, ccy)}</>]
       : ['재투자했다면', <span className={effect >= 0 ? 'up' : 'down'}>{signedKo(effect, ccy)}</span>, <>최종 {moneyKo(st.alt_final_value, ccy)}</>],
   ]
   return (
@@ -93,43 +81,52 @@ function AnnualPanel({ r, port, ccy, t }: { r: BacktestResult; port: SeriesResul
   const st = port.dividend_stats!
   const years = Object.keys(port.dividends_by_year).sort()
   const growth = annualGrowth(port.dividends_by_year)
+  const [view, setView] = useState<'chart' | 'table'>('chart')
   return (
     <Panel
       title="연도별 배당 수령액"
-      aside={growth != null ? <span className="panel-aside">연평균 <b className="mono">{pct(growth)}</b></span> : null}
+      aside={
+        <span className="rank-tools">
+          {growth != null && <span className="panel-aside">연평균 <b className="mono">{pct(growth)}</b></span>}
+          <Seg
+            label="보기"
+            value={view}
+            onChange={setView}
+            options={[
+              ['chart', '차트'],
+              ['table', '표'],
+            ]}
+          />
+        </span>
+      }
       note={`배당락일 기준 보유 수량 × 주당 배당금(${ccy === 'KRW' ? '원화' : '달러'} 환산). ${
         r.meta.dividends === 'reinvest' ? '받은 즉시 같은 종목에 재투자했어요.' : '재투자하지 않고 현금으로 보유했어요.'
       } 원금 대비 배당률은 그해 배당 ÷ 그해 말까지 투입한 원금이에요.`}
     >
-      <EChart option={opt} height={260} ariaLabel="연도별 배당금 차트" />
-      <div className="table-wrap">
-        <table className="tbl yoc-tbl">
-          <thead>
-            <tr>
-              <th scope="col">연도</th>
-              {years.map((y) => (
-                <th scope="col" key={y}>
-                  {y}
-                </th>
+      {view === 'chart' ? (
+        <EChart option={opt} height={260} ariaLabel="연도별 배당금 차트" />
+      ) : (
+        <div className="table-wrap tall">
+          <table className="tbl">
+            <thead>
+              <tr>
+                <th scope="col">연도</th>
+                <th scope="col">받은 배당</th>
+                <th scope="col">원금 대비</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...years].reverse().map((y) => (
+                <tr key={y}>
+                  <th scope="row">{y}</th>
+                  <td>{money(port.dividends_by_year[y], ccy)}</td>
+                  <td>{pct2(st.yoc_by_year[y])}</td>
+                </tr>
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row">받은 배당</th>
-              {years.map((y) => (
-                <td key={y}>{moneyShort(port.dividends_by_year[y], ccy)}</td>
-              ))}
-            </tr>
-            <tr>
-              <th scope="row">원금 대비</th>
-              {years.map((y) => (
-                <td key={y}>{pct(st.yoc_by_year[y])}</td>
-              ))}
-            </tr>
-          </tbody>
-        </table>
-      </div>
+            </tbody>
+          </table>
+        </div>
+      )}
     </Panel>
   )
 }
@@ -235,7 +232,16 @@ function StockDividendPanel({ r, port, ccy, t }: { r: BacktestResult; port: Seri
 
   return (
     <Panel
-      title="종목별 배당 분석"
+      title="종목별 배당"
+      aside={
+        <button
+          type="button"
+          className="ghost-btn sm"
+          onClick={() => navigate('/buyback', `?s=${r.assets.map((a) => a.symbol).join(',')}`)}
+        >
+          주주환원 →
+        </button>
+      }
       note={
         <>
           주당 배당금·수익률·성장률은 그 종목의 전체 배당 이력(백테스트 종료일까지)으로 계산하며, 분할·병합을 반영한 현재
@@ -250,13 +256,12 @@ function StockDividendPanel({ r, port, ccy, t }: { r: BacktestResult; port: Seri
             <tr>
               <th scope="col">종목</th>
               <th scope="col">지급 주기</th>
-              <th scope="col">주당 배당 (12개월)</th>
+              <th scope="col">주당 배당</th>
               <th scope="col">배당수익률</th>
-              <th scope="col">5년 평균</th>
-              <th scope="col">배당 성장 5년</th>
+              <th scope="col">성장 5년</th>
               <th scope="col">10년</th>
               <th scope="col">연속 증가</th>
-              <th scope="col">받은 배당 (비중)</th>
+              <th scope="col">받은 배당</th>
               <th scope="col">예상 연 배당</th>
             </tr>
           </thead>
@@ -280,14 +285,13 @@ function StockDividendPanel({ r, port, ccy, t }: { r: BacktestResult; port: Seri
                       </td>
                       <td>{fmtLocal(p.ttm_dps, a.currency, true)}</td>
                       <td className="em">
-                        {pct(p.current_yield)}
+                        {pct2(p.current_yield)}
                         {cheap && (
                           <span className="hint-badge" title="현재 수익률이 5년 평균보다 20% 이상 높아요(주가가 상대적으로 낮거나 배당이 늘었어요)">
                             ↑평균
                           </span>
                         )}
                       </td>
-                      <td>{pct(p.avg_yield_5y)}</td>
                       <td className={tone(p.growth_5y)}>{pct(p.growth_5y, true)}</td>
                       <td className={tone(p.growth_10y)}>{pct(p.growth_10y, true)}</td>
                       <td>
@@ -296,15 +300,15 @@ function StockDividendPanel({ r, port, ccy, t }: { r: BacktestResult; port: Seri
                       </td>
                     </>
                   ) : (
-                    <td colSpan={7} className="muted center">
+                    <td colSpan={6} className="muted center">
                       배당 없음
                     </td>
                   )}
                   <td>
-                    {money(b?.received ?? 0, ccy)}
+                    {moneyKo(b?.received ?? 0, ccy)}
                     <small className="share"> {pct(b?.share ?? 0)}</small>
                   </td>
-                  <td>{b && b.forward_annual > 0 ? money(b.forward_annual, ccy) : '–'}</td>
+                  <td>{b && b.forward_annual > 0 ? moneyKo(b.forward_annual, ccy) : '–'}</td>
                 </tr>
               )
             })}
@@ -431,14 +435,14 @@ export function ShareholderReturnPanel({
                       {f?.available ? (
                         <>
                           <td>{f.market_cap ? moneyShort(f.market_cap, ccy) : '–'}</td>
-                          <td>{pct(f.dividend_yield_cf)}</td>
-                          <td className="em">{pct(f.buyback_yield)}</td>
-                          <td className="em accent-text">{pct(f.shareholder_yield)}</td>
+                          <td>{pct2(f.dividend_yield_cf)}</td>
+                          <td className="em">{pct2(f.buyback_yield)}</td>
+                          <td className="em accent-text">{pct2(f.shareholder_yield)}</td>
                           <td>{pct(f.total_payout_ratio)}</td>
                           <td>{pct(f.payout_ratio)}</td>
                           <td>{pct(f.buyback_share)}</td>
-                          <td className={shareTone(f.shares_change_1y)}>{pct(f.shares_change_1y, true)}</td>
-                          <td className={shareTone(f.shares_cagr_3y)}>{pct(f.shares_cagr_3y, true)}</td>
+                          <td className={shareTone(f.shares_change_1y)}>{pct2(f.shares_change_1y, true)}</td>
+                          <td className={shareTone(f.shares_cagr_3y)}>{pct2(f.shares_cagr_3y, true)}</td>
                         </>
                       ) : (
                         <td colSpan={9} className="muted center">
@@ -476,7 +480,7 @@ export function ShareholderReturnPanel({
                     <h4>발행주식 수 추이</h4>
                     {cur.shares_cagr_5y != null && (
                       <span className="muted">
-                        5년 연평균 <b className={`mono ${shareTone(cur.shares_cagr_5y)}`}>{pct(cur.shares_cagr_5y, true)}</b>
+                        5년 연평균 <b className={`mono ${shareTone(cur.shares_cagr_5y)}`}>{pct2(cur.shares_cagr_5y, true)}</b>
                       </span>
                     )}
                   </div>
@@ -577,7 +581,7 @@ function DividendLedger({ r, port, ccy, t }: { r: BacktestResult; port: SeriesRe
         <p className="muted center pad">해당 조건의 배당 내역이 없어요.</p>
       ) : (
         <div className="table-wrap tall">
-          <table className="tbl ledger">
+          <table className="tbl ledger named">
             <thead>
               <tr>
                 <th scope="col">지급일</th>

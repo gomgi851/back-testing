@@ -5,7 +5,7 @@ import EChart from '../components/EChart'
 import { fmtLocal, tone } from '../components/Dividends'
 import { Panel } from '../components/Panel'
 import StockPicker, { usePicked } from '../components/StockPicker'
-import { moneyKo, pct, type Currency } from '../format'
+import { moneyKo, pct, pct2, type Currency } from '../format'
 import type { ChartTheme } from '../theme'
 
 const DEFAULTS = ['KO', '005930.KS', 'SCHD', 'AAPL']
@@ -80,7 +80,7 @@ export default function DividendsPage({ active, t }: { active: boolean; t: Chart
                 onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, ''))}
                 aria-label="투자금"
               />
-              원이면
+              원
             </label>
           }
           note="최근 12개월 주당 배당 ÷ 현재 주가로 배당수익률을 계산해요(분할·병합 반영, 현재 주식 기준). 예상 연 배당은 투자금 × 현재 배당수익률(세전)이며, 특별배당이 있던 해는 수익률·성장률이 튈 수 있어요."
@@ -146,7 +146,7 @@ export default function DividendsPage({ active, t }: { active: boolean; t: Chart
                           </td>
                           <td>{fmtLocal(p.ttm_dps, c, true)}</td>
                           <td className="em accent-text">
-                            {pct(p.current_yield)}
+                            {pct2(p.current_yield)}
                             {recentFlagged(x) && (
                               <small className="flag-warn" title="최근 12개월에 평소보다 큰 지급(특별배당 또는 데이터 오류)이 있어 수익률이 부풀려졌을 수 있어요.">
                                 {' '}
@@ -154,7 +154,7 @@ export default function DividendsPage({ active, t }: { active: boolean; t: Chart
                               </small>
                             )}
                           </td>
-                          <td>{pct(p.avg_yield_5y)}</td>
+                          <td>{pct2(p.avg_yield_5y)}</td>
                           <td className={tone(p.growth_5y)}>{pct(p.growth_5y, true)}</td>
                           <td className={tone(p.growth_10y)}>{pct(p.growth_10y, true)}</td>
                           <td>
@@ -239,7 +239,7 @@ function StockDetail({ x, t }: { x: StockDividends; t: ChartTheme }) {
                     {fmtLocal(h.dps, c, true)}
                   </td>
                   {hasSplit && <td>{fmtLocal(h.dps_adj, c, true)}</td>}
-                  <td>{pct(h.yield)}</td>
+                  <td>{pct2(h.yield)}</td>
                 </tr>
               ))}
             </tbody>

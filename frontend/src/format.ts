@@ -1,11 +1,20 @@
 export type Currency = 'KRW' | 'USD'
 
-const pctFmt = new Intl.NumberFormat('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-
+/** One decimal is enough to compare returns; none from 1,000% up. */
 export function pct(v: number | null | undefined, signed = false): string {
+  return percent(v, signed, v != null && Math.abs(v) >= 10 ? 0 : 1)
+}
+
+/** Two decimals, for yields and other ratios of a few percent. */
+export function pct2(v: number | null | undefined, signed = false): string {
+  return percent(v, signed, 2)
+}
+
+function percent(v: number | null | undefined, signed: boolean, digits: number): string {
   if (v == null || !Number.isFinite(v)) return '–'
-  const s = pctFmt.format(v * 100) + '%'
-  return signed && v > 0 ? '+' + s : s
+  const x = +(v * 100).toFixed(digits) || 0 // no "-0.0%"
+  const s = x.toLocaleString('ko-KR', { minimumFractionDigits: digits, maximumFractionDigits: digits }) + '%'
+  return signed && x > 0 ? '+' + s : s
 }
 
 export function num(v: number | null | undefined, digits = 2): string {

@@ -1,11 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { BacktestResult, SeriesResult } from '../api'
 import { annualOption, drawdownOption, growthOption, seriesColor } from '../charts'
-import { days, money, moneyKo, num, pct, REBALANCE_LABEL, type Currency } from '../format'
+import { days, moneyKo, num, pct, REBALANCE_LABEL, type Currency } from '../format'
 import type { ChartTheme } from '../theme'
 import EChart from './EChart'
 import DividendTab from './Dividends'
-import { Panel, pfVar } from './Panel'
+import { Panel, Seg, pfVar } from './Panel'
 
 type Props = { result: BacktestResult; theme: ChartTheme; onShare: () => void; shared: boolean }
 
@@ -88,7 +88,7 @@ export default function Results({ result: r, theme: t, onShare, shared }: Props)
       </nav>
 
       <div className="tab-body" role="tabpanel">
-        {tab === 'perf' && <PerfTab r={r} t={t} ccy={ccy} hasContrib={hasContrib} />}
+        {tab === 'perf' && <PerfTab r={r} t={t} hasContrib={hasContrib} />}
         {tab === 'returns' && <ReturnsTab r={r} t={t} />}
         {tab === 'risk' && <RiskTab r={r} t={t} />}
         {tab === 'dividends' && <DividendTab r={r} t={t} ccy={ccy} />}
@@ -239,38 +239,9 @@ function Leaderboard({
   )
 }
 
-function Seg<T extends string>({
-  value,
-  options,
-  onChange,
-  label,
-}: {
-  value: T
-  options: [T, string][]
-  onChange: (v: T) => void
-  label: string
-}) {
-  return (
-    <div className="segmented small" role="radiogroup" aria-label={label}>
-      {options.map(([v, text]) => (
-        <button
-          key={v}
-          type="button"
-          role="radio"
-          aria-checked={value === v}
-          className={value === v ? 'on' : ''}
-          onClick={() => onChange(v)}
-        >
-          {text}
-        </button>
-      ))}
-    </div>
-  )
-}
-
 // ---- tabs ------------------------------------------------------------------ //
 
-function PerfTab({ r, t, ccy, hasContrib }: { r: BacktestResult; t: ChartTheme; ccy: Currency; hasContrib: boolean }) {
+function PerfTab({ r, t, hasContrib }: { r: BacktestResult; t: ChartTheme; hasContrib: boolean }) {
   const [scale, setScale] = useState<'linear' | 'log'>('linear')
   const growth = useMemo(() => growthOption(r, t, scale === 'log'), [r, t, scale])
   return (
@@ -301,7 +272,7 @@ function PerfTab({ r, t, ccy, hasContrib }: { r: BacktestResult; t: ChartTheme; 
           </>
         }
       >
-        <SummaryTable series={r.series} ccy={ccy} t={t} hasContrib={hasContrib} />
+        <SummaryTable series={r.series} t={t} hasContrib={hasContrib} />
       </Panel>
     </>
   )
@@ -372,7 +343,7 @@ function AssetsTab({ r, t }: { r: BacktestResult; t: ChartTheme }) {
       >
         <AssetTable r={r} />
       </Panel>
-      <Panel title="비중 변화 (목표 → 종료 시점)">
+      <Panel title="비중 변화">
         <div className="holdings">
           {ports.map((s) => (
             <div key={s.key}>
@@ -392,7 +363,7 @@ function AssetsTab({ r, t }: { r: BacktestResult; t: ChartTheme }) {
                       />
                     </span>
                     <span className="h-val">
-                      <span className="muted">{pct(h.target_weight)}</span> → <b>{pct(h.final_weight)}</b>
+                      <span className="muted">목표 {pct(h.target_weight)}</span> → <b>{pct(h.final_weight)}</b>
                     </span>
                   </li>
                 ))}
@@ -445,22 +416,19 @@ function NameCell({ s, t }: { s: SeriesResult; t: ChartTheme }) {
 
 function SummaryTable({
   series,
-  ccy,
   t,
   hasContrib,
 }: {
   series: SeriesResult[]
-  ccy: Currency
   t: ChartTheme
   hasContrib: boolean
 }) {
   return (
     <div className="table-wrap">
-      <table className="tbl">
+      <table className="tbl tight">
         <thead>
           <tr>
             <th scope="col">이름</th>
-            <th scope="col">최종 금액</th>
             <th scope="col">누적</th>
             <th scope="col">CAGR</th>
             {hasContrib && <th scope="col">IRR</th>}
@@ -479,7 +447,6 @@ function SummaryTable({
             return (
               <tr key={s.key}>
                 <NameCell s={s} t={t} />
-                <td>{money(m.final_value, ccy)}</td>
                 <td>{pct(m.total_return, true)}</td>
                 <td className="em">{pct(m.cagr)}</td>
                 {hasContrib && <td>{pct(m.irr)}</td>}
@@ -554,7 +521,7 @@ function AssetTable({ r }: { r: BacktestResult }) {
                 <span>
                   {a.name}
                   <small>
-                    {a.symbol} · {a.currency} · {a.data_start.slice(0, 4)}년~
+                    {a.symbol.replace(/\.(KS|KQ)$/, '')} · {a.data_start.slice(0, 4)}년부터
                   </small>
                 </span>
               </th>

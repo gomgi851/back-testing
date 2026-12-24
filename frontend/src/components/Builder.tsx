@@ -63,28 +63,8 @@ export default function Builder({ cfg, setCfg, colors, loading, error, onRun, on
   return (
     <aside className="builder" aria-label="포트폴리오 설정">
       <div className="builder-scroll">
-        <div className="builder-head">
-          <h2 className="builder-title">포트폴리오 구성</h2>
-          <select
-            className="preset-select"
-            value=""
-            aria-label="예시 포트폴리오 불러오기"
-            onChange={(e) => e.target.value && onPreset(e.target.value)}
-          >
-            <option value="">예시 불러오기</option>
-            {PRESETS.map((p) => (
-              <option key={p.key} value={p.key}>
-                {p.title}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="saved-row">
-          <button type="button" className="ghost-btn sm" onClick={save} disabled={!pf.assets.length}>
-            {justSaved ? '저장됨 ✓' : '현재 구성 저장'}
-          </button>
-          {saved.length > 0 && (
+        {saved.length > 0 && (
+          <div className="saved-row">
             <ul className="chips-list saved-list" aria-label="저장한 포트폴리오">
               {saved.map((e) => (
                 <li key={e.id} className="stock-chip">
@@ -106,8 +86,8 @@ export default function Builder({ cfg, setCfg, colors, loading, error, onRun, on
                 </li>
               ))}
             </ul>
-          )}
-        </div>
+          </div>
+        )}
 
         {/* ---- portfolio tabs: only when comparing several ---- */}
         {cfg.portfolios.length > 1 && (
@@ -155,6 +135,22 @@ export default function Builder({ cfg, setCfg, colors, loading, error, onRun, on
                 삭제
               </button>
             )}
+            <button type="button" className="ghost-btn" onClick={save} disabled={!pf.assets.length}>
+              {justSaved ? '저장됨 ✓' : '저장'}
+            </button>
+            <select
+              className="preset-select"
+              value=""
+              aria-label="예시 포트폴리오 불러오기"
+              onChange={(e) => e.target.value && onPreset(e.target.value)}
+            >
+              <option value="">예시</option>
+              {PRESETS.map((p) => (
+                <option key={p.key} value={p.key}>
+                  {p.title}
+                </option>
+              ))}
+            </select>
           </div>
 
           <SymbolSearch

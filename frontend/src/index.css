@@ -246,12 +246,6 @@ button {
     z-index: 10;
   }
 }
-.builder-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-}
 .preset-select {
   background: transparent;
   border: 1px solid var(--line-2);
@@ -1331,9 +1325,6 @@ button {
   color: var(--text);
 }
 .name-cell {
-  display: flex;
-  align-items: center;
-  gap: 10px;
   white-space: normal !important;
   min-width: 170px;
 }
@@ -1492,22 +1483,12 @@ button {
 .board-tbl thead th:first-child {
   text-align: left;
 }
-.name-cell {
-  justify-content: flex-start;
-}
 
 /* ==========================================================================
    Readability / input comfort overrides
    ========================================================================== */
 body {
   background: var(--bg);
-}
-.builder-head {
-  margin-bottom: 14px;
-}
-.builder-title {
-  font-size: 18px;
-  font-weight: 800;
 }
 .preset-select {
   height: 34px;
@@ -1728,7 +1709,7 @@ body {
     flex-wrap: wrap;
   }
 }
-.tbl.ledger thead th:nth-child(2) {
+.tbl.ledger.named thead th:nth-child(2) {
   text-align: left;
 }
 
@@ -1809,18 +1790,6 @@ body {
 .panel-aside b {
   color: var(--accent);
   margin-left: 4px;
-}
-.yoc-tbl {
-  margin-top: 8px;
-}
-.yoc-tbl th,
-.yoc-tbl td {
-  padding: 7px 10px;
-  font-size: 12.5px;
-}
-.yoc-tbl tbody th {
-  color: var(--text-3);
-  font-weight: 600;
 }
 
 .div-heat td {
@@ -2022,25 +1991,6 @@ body {
   padding-top: 0;
   border-top: 0;
 }
-.link-card {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding: 16px 18px;
-  border: 1px dashed var(--line-2);
-  border-radius: var(--r);
-}
-.link-card div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.link-card span {
-  font-size: 13px;
-  color: var(--text-3);
-}
 @media (max-width: 1023px) {
   .page-main {
     padding: 20px 14px;
@@ -2240,11 +2190,11 @@ body {
     max-width: none;
   }
 }
-.rank-tbl thead th:nth-child(2),
+.rank-tbl > thead th:nth-child(2),
 .rank-tbl tbody th.name-cell {
   text-align: left;
 }
-.rank-tbl thead th:first-child {
+.rank-tbl > thead th:first-child {
   text-align: center;
 }
 .status {
@@ -3237,7 +3187,115 @@ details[open] > summary::after {
   justify-content: space-between;
   gap: 4px 20px;
 }
+.rank-tbl .name-cell {
+  white-space: nowrap !important;
+}
+/* the name stays a real table cell so row lines meet and it can stick while scrolling */
+.name-cell > span:last-child {
+  display: inline-block;
+  vertical-align: middle;
+}
+.name-cell .line-key {
+  margin-right: 10px;
+  vertical-align: middle;
+}
+.tbl.tight th,
+.tbl.tight td {
+  padding-left: 9px;
+  padding-right: 9px;
+}
+.pf-title-row .ghost-btn,
+.pf-title-row .preset-select {
+  height: 34px;
+  flex: none;
+}
+.pf-title-row .preset-select {
+  width: 72px;
+}
+.pf-title {
+  font-size: 18px;
+  font-weight: 800;
+}
+.saved-row {
+  margin: 0 0 12px;
+}
+.group-detail {
+  scroll-margin-top: calc(var(--topbar-h) + 12px);
+}
+.rank-controls {
+  gap: 10px;
+}
+.rank-controls .field-label {
+  display: none;
+}
+.rank-controls select,
+.rank-controls input {
+  height: 40px;
+  border-color: transparent;
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+.rank-controls .segmented.small button {
+  padding: 7px 14px;
+}
+.tabs button.on {
+  color: var(--text);
+}
+@media (max-width: 1023px) {
+  .table-wrap > .tbl:not(.heat) > tbody > tr > th[scope='row'],
+  .table-wrap > .tbl:not(.heat):not(.rank-tbl) > thead th:first-child,
+  .table-wrap > .rank-tbl > thead th:nth-child(2) {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--panel);
+  }
+  .table-wrap > .tbl > thead th:first-child,
+  .table-wrap > .rank-tbl > thead th:nth-child(2) {
+    z-index: 2;
+  }
+  .table-wrap > .tbl:not(.heat) > tbody > tr.focus > th[scope='row'] {
+    background: var(--panel-2);
+  }
+}
+@media (max-width: 640px) {
+  .nav {
+    justify-content: space-between;
+    gap: 0;
+  }
+  .nav a {
+    padding: 0 8px;
+    font-size: 14px;
+  }
+  .rank-controls {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+  }
+  .rank-controls .field:first-child,
+  .rank-controls .field.grow {
+    grid-column: 1 / -1;
+  }
+  .rank-controls .segmented.small {
+    display: flex;
+  }
+  .rank-controls .segmented.small button,
+  .rank-controls .year-range select {
+    flex: 1;
+    min-width: 0;
+  }
+  .rank-controls select,
+  .rank-controls .year-range {
+    width: 100%;
+    min-width: 0;
+  }
+  .rank-controls select {
+    padding: 0 4px 0 10px;
+  }
+}
 @media (max-width: 760px) {
+  .name-cell {
+    min-width: 120px;
+  }
   .page-main {
     padding: 20px 14px;
   }

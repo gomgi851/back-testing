@@ -5,7 +5,7 @@ import EChart from '../components/EChart'
 import { fmtLocal } from '../components/Dividends'
 import { Panel } from '../components/Panel'
 import StockPicker, { usePicked } from '../components/StockPicker'
-import { moneyShort, pct, type Currency } from '../format'
+import { moneyShort, pct, pct2, type Currency } from '../format'
 import { navigate } from '../router'
 import type { ChartTheme } from '../theme'
 
@@ -187,7 +187,7 @@ export default function ValuePage({ active, t }: { active: boolean; t: ChartThem
                       </td>
                       <td>{pct(by.roe?.value ?? null, false)}</td>
                       <td>{pct(by.operating_margin?.value ?? null, false)}</td>
-                      <td>{pct(v?.owner_earnings_yield ?? null, false)}</td>
+                      <td>{pct2(v?.owner_earnings_yield ?? null, false)}</td>
                       <td>{v?.pe ? `${v.pe.toFixed(1)}배` : '–'}</td>
                       <td>{v?.pb ? `${v.pb.toFixed(1)}배` : '–'}</td>
                       <td className={mos == null ? '' : mos >= 0 ? 'up em' : 'down'}>{mos == null ? '–' : pct(mos, true)}</td>

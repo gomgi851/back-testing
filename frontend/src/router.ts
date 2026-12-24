@@ -6,9 +6,9 @@ export const PAGES: { page: Page; path: string; label: string }[] = [
   { page: 'backtest', path: '/', label: '백테스트' },
   { page: 'value', path: '/value', label: '가치투자' },
   { page: 'groups', path: '/groups', label: '기업구조' },
-  { page: 'dividends', path: '/dividends', label: '배당 조회' },
-  { page: 'buyback', path: '/buyback', label: '주주환원·자사주' },
-  { page: 'ranking', path: '/ranking', label: '주주환원 랭킹' },
+  { page: 'dividends', path: '/dividends', label: '배당' },
+  { page: 'buyback', path: '/buyback', label: '자사주' },
+  { page: 'ranking', path: '/ranking', label: '랭킹' },
 ]
 
 const pageOf = (pathname: string): Page => PAGES.find((p) => p.path !== '/' && pathname.startsWith(p.path))?.page ?? 'backtest'

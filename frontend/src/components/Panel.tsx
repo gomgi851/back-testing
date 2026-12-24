@@ -39,3 +39,32 @@ export function Panel({ title, aside, children, note }: { title: string; aside?:
     </section>
   )
 }
+
+export function Seg<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T
+  options: [T, string][]
+  onChange: (v: T) => void
+  label: string
+}) {
+  return (
+    <div className="segmented small" role="radiogroup" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button
+          key={v}
+          type="button"
+          role="radio"
+          aria-checked={value === v}
+          className={value === v ? 'on' : ''}
+          onClick={() => onChange(v)}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  )
+}

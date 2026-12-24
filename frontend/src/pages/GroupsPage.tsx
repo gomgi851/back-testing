@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { fetchGroup, fetchGroups, fetchSplits, type GroupCompany, type GroupDetail, type GroupRow, type SplitCase } from '../api'
 import { splitOption } from '../charts'
 import EChart from '../components/EChart'
@@ -54,9 +54,13 @@ export default function GroupsPage({ active, t }: { active: boolean; t: ChartThe
     }
   }, [active, loading])
 
+  const detail = useRef<HTMLDivElement>(null)
   const pick = (g: string) => {
     setId(g)
     history.replaceState(null, '', `/groups?g=${g}`)
+    // bring the group's panel up when it sits below the fold (phones, short windows)
+    const el = detail.current
+    if (el && el.getBoundingClientRect().top > window.innerHeight * 0.6) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   return (
@@ -67,7 +71,9 @@ export default function GroupsPage({ active, t }: { active: boolean; t: ChartThe
 
       {error && <p className="run-error">{error}</p>}
       <Overview rows={rows} loading={loading} id={id} onPick={pick} />
-      <GroupPanel key={id} id={id} active={active} />
+      <div className="group-detail" ref={detail}>
+        <GroupPanel key={id} id={id} active={active} />
+      </div>
       <Splits active={active} t={t} />
       <Issues rows={rows} />
       <Rules />
@@ -313,7 +319,7 @@ function CompanyCard({ c }: { c: GroupCompany }) {
                   {h.name}
                   <small>{{ listed: '상장 계열사', person: '개인', foundation: '재단', company: '비상장·기타 법인', institution: '기관', self: '자사' }[h.kind]}</small>
                 </span>
-                <b>{h.pct.toFixed(2)}%</b>
+                <b>{h.pct.toFixed(1)}%</b>
               </li>
             ))}
           </ul>
@@ -326,7 +332,7 @@ function CompanyCard({ c }: { c: GroupCompany }) {
                 <li key={h.code}>
                   <span>
                     {h.name}
-                    <small>{h.pct.toFixed(2)}%</small>
+                    <small>{h.pct.toFixed(1)}%</small>
                   </span>
                   <b>{won(h.value)}</b>
                 </li>

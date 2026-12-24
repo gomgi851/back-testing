@@ -1,6 +1,6 @@
 import type { SplitCase, KrRankPoint, KrYear, ValueYear, BacktestResult, DividendProfile, Fundamentals, SeriesResult } from './api'
 import type { EChartsOption } from './components/EChart'
-import { money, moneyShort, pct, type Currency } from './format'
+import { money, moneyShort, pct, pct2, type Currency } from './format'
 import type { ChartTheme } from './theme'
 
 const BENCH_SLOT: Record<string, number> = { '^KS11': 3, '^GSPC': 4, '^SP500TR': 5, '^KQ11': 6, '^IXIC': 7 }
@@ -26,7 +26,7 @@ function xAxis(t: ChartTheme, data: string[], boundaryGap = false) {
     boundaryGap,
     axisLine: { lineStyle: { color: t.axis } },
     axisTick: { show: false },
-    axisLabel: { color: t.textMuted, fontSize: 10, fontFamily: t.mono, hideOverlap: true },
+    axisLabel: { color: t.textMuted, fontSize: 11, fontFamily: t.mono, hideOverlap: true },
     splitLine: { show: false },
   }
 }
@@ -37,7 +37,7 @@ function yAxis(t: ChartTheme, formatter: (v: number) => string, extra: object = 
     position: 'right',
     axisLine: { show: false },
     axisTick: { show: false },
-    axisLabel: { color: t.textMuted, fontSize: 10, fontFamily: t.mono, formatter },
+    axisLabel: { color: t.textMuted, fontSize: 11, fontFamily: t.mono, formatter },
     splitLine: { lineStyle: { color: t.grid, type: [3, 3] } },
     ...extra,
   }
@@ -59,20 +59,19 @@ function tooltip(t: ChartTheme, axisPointer: object) {
   return {
     trigger: 'axis',
     axisPointer,
-    backgroundColor: '#14181d',
-    borderColor: '#2a2f37',
-    borderWidth: 1,
-    padding: [8, 10],
-    textStyle: { color: t.text, fontSize: 11, fontFamily: t.mono },
-    extraCssText: 'border-radius:4px; box-shadow:0 8px 24px rgba(0,0,0,.5);',
+    backgroundColor: '#242a33',
+    borderWidth: 0,
+    padding: [10, 12],
+    textStyle: { color: t.text, fontSize: 12, fontFamily: t.mono },
+    extraCssText: 'border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,.5);',
   }
 }
 
 const crosshair = (t: ChartTheme) => ({
   type: 'cross',
-  lineStyle: { color: t.accent, type: [4, 3], width: 1 },
-  crossStyle: { color: t.accent, type: [4, 3], width: 1 },
-  label: { backgroundColor: t.accent, color: '#000', fontFamily: t.mono, fontSize: 10 },
+  lineStyle: { color: t.neutral, type: [4, 3], width: 1 },
+  crossStyle: { color: t.neutral, type: [4, 3], width: 1 },
+  label: { backgroundColor: t.axis, color: t.text, fontFamily: t.mono, fontSize: 11 },
 })
 
 type TipParam = { seriesName: string; value: number | null; color: string; axisValueLabel?: string; axisValue?: string }
@@ -89,7 +88,7 @@ function tipRows(params: TipParam[], fmt: (v: number) => string, title: string) 
         `<b style="font-weight:600">${fmt(p.v)}</b></div>`,
     )
     .join('')
-  return `<div style="color:#ffb020;margin-bottom:4px;letter-spacing:.04em">${title}</div>${rows}`
+  return `<div style="color:#8b939f;margin-bottom:4px">${title}</div>${rows}`
 }
 
 function escapeHtml(s: string) {
@@ -131,7 +130,7 @@ export function growthOption(r: BacktestResult, t: ChartTheme, log: boolean): EC
           : undefined,
       emphasis: { focus: 'series' },
       endLabel: directLabels
-        ? { show: true, formatter: '{a}', color, fontSize: 10, fontFamily: t.mono, distance: 6 }
+        ? { show: true, formatter: '{a}', color, fontSize: 11, fontFamily: t.mono, distance: 6 }
         : undefined,
       labelLayout: { moveOverlap: 'shiftY' },
     }
@@ -164,14 +163,14 @@ export function growthOption(r: BacktestResult, t: ChartTheme, log: boolean): EC
         type: 'slider',
         height: 20,
         bottom: 10,
-        borderColor: t.axis,
+        borderColor: 'transparent',
         backgroundColor: 'transparent',
-        fillerColor: 'rgba(255,176,32,0.08)',
-        handleStyle: { color: t.accent, borderColor: t.accent },
+        fillerColor: 'rgba(255,255,255,0.05)',
+        handleStyle: { color: t.neutral, borderColor: t.neutral },
         moveHandleStyle: { color: t.axis },
-        textStyle: { color: t.textMuted, fontFamily: t.mono, fontSize: 10 },
+        textStyle: { color: t.textMuted, fontFamily: t.mono, fontSize: 11 },
         dataBackground: { lineStyle: { color: t.axis }, areaStyle: { color: '#161a1f' } },
-        selectedDataBackground: { lineStyle: { color: t.accent }, areaStyle: { color: 'rgba(255,176,32,0.12)' } },
+        selectedDataBackground: { lineStyle: { color: t.neutral }, areaStyle: { color: 'rgba(255,255,255,0.06)' } },
       },
     ],
     series,
@@ -195,7 +194,7 @@ export function drawdownOption(r: BacktestResult, t: ChartTheme): EChartsOption 
       data: r.timeseries.drawdowns[s.key],
       showSymbol: false,
       sampling: 'lttb',
-      lineStyle: { width: s.kind === 'portfolio' ? 1.5 : 1, type: s.kind === 'benchmark' ? [5, 4] : 'solid' },
+      lineStyle: { width: s.kind === 'portfolio' ? 2 : 1, opacity: s.kind === 'portfolio' ? 1 : 0.55 },
       itemStyle: { color: seriesColor(s, t) },
       areaStyle: s.key === 'p1' ? { color: seriesColor(s, t) + '26' } : undefined,
       emphasis: { focus: 'series' },
@@ -207,7 +206,7 @@ function bar(v: number) {
   return { value: v, itemStyle: { borderRadius: v >= 0 ? [2, 2, 0, 0] : [0, 0, 2, 2] } }
 }
 
-const shadowPointer = { type: 'shadow', shadowStyle: { color: 'rgba(255,176,32,0.06)' } }
+const shadowPointer = { type: 'shadow', shadowStyle: { color: 'rgba(255,255,255,0.05)' } }
 
 export function annualOption(r: BacktestResult, t: ChartTheme): EChartsOption {
   const years = Array.from(new Set(r.series.flatMap((s) => Object.keys(s.annual_returns)))).sort()
@@ -271,9 +270,9 @@ export function dpsOption(p: DividendProfile, ccy: Currency, color: string, t: C
         const y = String(ps[0]?.axisValue)
         const yld = p.annual_yield[y]
         return (
-          `<div style="color:${t.accent};margin-bottom:4px">${y}년</div>` +
+          `<div style="color:${t.textMuted};margin-bottom:4px">${y}년</div>` +
           `<div>주당 배당금 <b>${fmt(p.annual_dps[y] ?? 0)}</b></div>` +
-          (yld != null ? `<div style="color:#aab0b9">연말 주가 대비 <b style="color:${t.text}">${pct(yld)}</b></div>` : '')
+          (yld != null ? `<div style="color:#aab0b9">연말 주가 대비 <b style="color:${t.text}">${pct2(yld)}</b></div>` : '')
         )
       },
     },
@@ -348,7 +347,7 @@ export function sharesOption(f: Fundamentals, color: string, t: ChartTheme): ECh
     tooltip: {
       ...tooltip(t, crosshair(t)),
       formatter: (ps: TipParam[]) =>
-        `<div style="color:${t.accent};margin-bottom:4px">${ps[0]?.axisValue}년 (연중 중앙값)</div><b>${fmt(Number(ps[0]?.value))}</b>`,
+        `<div style="color:${t.textMuted};margin-bottom:4px">${ps[0]?.axisValue}년 (연중 중앙값)</div><b>${fmt(Number(ps[0]?.value))}</b>`,
     },
     xAxis: xAxis(t, entries.map(([y]) => y)),
     yAxis: yAxis(t, fmt, { scale: true }),
@@ -375,7 +374,7 @@ export function yieldHistoryOption(p: DividendProfile, color: string, t: ChartTh
     tooltip: {
       ...tooltip(t, crosshair(t)),
       formatter: (ps: TipParam[]) =>
-        `<div style="color:${t.accent};margin-bottom:4px">${ps[0]?.axisValue}년</div>연말 주가 대비 <b>${pct(Number(ps[0]?.value))}</b>`,
+        `<div style="color:${t.textMuted};margin-bottom:4px">${ps[0]?.axisValue}년</div>연말 주가 대비 <b>${pct2(Number(ps[0]?.value))}</b>`,
     },
     xAxis: xAxis(t, years),
     yAxis: yAxis(t, (v) => `${(v * 100).toFixed(1)}%`, { scale: true }),
@@ -394,7 +393,7 @@ export function yieldHistoryOption(p: DividendProfile, color: string, t: ChartTh
                 symbol: 'none',
                 silent: true,
                 lineStyle: { color: t.neutral, type: [4, 4], width: 1 },
-                label: { formatter: '5년 평균', color: t.textMuted, fontSize: 11 },
+                label: { formatter: '5년 평균', position: 'insideStartTop', backgroundColor: t.surface, padding: [1, 4], color: t.textMuted, fontSize: 11 },
                 data: [{ yAxis: p.avg_yield_5y }],
               }
             : undefined,
