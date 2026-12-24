@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { fetchKrScreen, type KrMarket, type KrScreen, type ScreenCompany } from '../api'
+import { fetchKrScreen, screenStuck, type KrMarket, type KrScreen, type ScreenCompany } from '../api'
 import { Panel } from '../components/Panel'
 import { moneyShort, pct, pct2 } from '../format'
-import { navigate, onNavigate, sendToBacktest } from '../router'
+import { navigate, onNavigate, pageOf, sendToBacktest } from '../router'
 
 const PAGE = 50
 const STORE = 'backtest.screen.v1'
@@ -42,7 +42,7 @@ function clean(s: Partial<Record<keyof Settings, unknown>>): Settings {
 }
 
 function fromUrl(): Settings | null {
-  const q = new URLSearchParams(location.pathname.startsWith('/screen') ? location.search : '')
+  const q = new URLSearchParams(pageOf(location.pathname) === 'screen' ? location.search : '')
   return [...q.keys()].some((k) => k in DEFAULTS) ? clean(Object.fromEntries(q)) : null
 }
 
@@ -69,9 +69,6 @@ function passes(c: ScreenCompany, s: Settings): boolean {
   )
 }
 
-/** Collection has ended without the data, as opposed to one part failing on the way. */
-const stuck = (r: Extract<KrScreen, { status: 'loading' }>) => !!r.error && (r.step === 'finance' || r.done >= r.total)
-
 const times = (v: number | null, digits: number) => (v == null ? '–' : `${v.toFixed(digits)}배`)
 
 export default function ScreenPage({ active }: { active: boolean }) {
@@ -93,7 +90,7 @@ export default function ScreenPage({ active }: { active: boolean }) {
   useEffect(() => {
     if (!active) return
     const read = () => {
-      if (!location.pathname.startsWith('/screen')) return
+      if (pageOf(location.pathname) !== 'screen') return
       const url = fromUrl()
       if (url) setCfg((c) => (JSON.stringify(c) === JSON.stringify(url) ? c : url))
       else setCfg((c) => ({ ...c })) // writes the address again
@@ -102,7 +99,7 @@ export default function ScreenPage({ active }: { active: boolean }) {
     return onNavigate(read)
   }, [active])
   useEffect(() => {
-    if (active && location.pathname.startsWith('/screen')) history.replaceState(null, '', `/screen?${new URLSearchParams(cfg)}`)
+    if (active && pageOf(location.pathname) === 'screen') history.replaceState(null, '', `/screen?${new URLSearchParams(cfg)}`)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cfg])
 
@@ -116,7 +113,7 @@ export default function ScreenPage({ active }: { active: boolean }) {
         .then((r) => {
           setData(r)
           setError(null)
-          if (r.status === 'loading') timer = window.setTimeout(tick, stuck(r) ? 15_000 : 2000)
+          if (r.status === 'loading') timer = window.setTimeout(tick, screenStuck(r) ? 15_000 : 2000)
           else if (r.refreshing) timer = window.setTimeout(tick, 15_000)
         })
         .catch((e) => {
@@ -202,7 +199,7 @@ export default function ScreenPage({ active }: { active: boolean }) {
       {data?.status === 'loading' && (
         <div className="panel sync-panel" role="status">
           <strong>
-            {data.step === 'finance' ? '재무 자료를' : '공시 자료를'} {stuck(data) ? '받지 못했어요. 잠시 뒤 다시 받아요.' : '모으는 중이에요'}
+            {data.step === 'finance' ? '재무 자료를' : '공시 자료를'} {screenStuck(data) ? '받지 못했어요. 잠시 뒤 다시 받아요.' : '모으는 중이에요'}
           </strong>
           <div className="sync-bar" aria-hidden>
             <i style={{ width: `${Math.max(4, data.total ? (data.done / data.total) * 100 : 0)}%` }} />
@@ -290,12 +287,14 @@ export default function ScreenPage({ active }: { active: boolean }) {
 }
 
 function Row({ c, collecting }: { c: ScreenCompany; collecting: boolean }) {
-  const open = () => navigate('/value', `?add=${c.symbol}`)
+  const open = () => navigate('/stock', `?s=${c.symbol}`)
   return (
-    <tr tabIndex={0} onClick={open} onKeyDown={(e) => e.key === 'Enter' && open()}>
+    <tr onClick={open}>
       <th scope="row" className="name-cell">
         <span>
-          {c.name}
+          <a href={`/stock?s=${c.symbol}`} onClick={(e) => (e.metaKey || e.ctrlKey || e.shiftKey ? e.stopPropagation() : e.preventDefault())}>
+            {c.name}
+          </a>
           <small>
             {c.code} · {MARKET_LABEL[c.market]}
           </small>

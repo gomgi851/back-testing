@@ -81,15 +81,6 @@ def company(u: dict, fin: dict | None, returns: dict[int, tuple[float, float]], 
     }
 
 
-def dividend_year(r: dict, years: set[int], fin: dict | None) -> int:
-    """The business year of a KIND dividend row. It is one too late for companies that fix the dividend
-    after the books close; the amount per share in the yearly results tells. ``years``: all with a row."""
-    dps = {x["year"]: x.get("dps") for x in (fin or {}).get("years") or []}
-    y = r["year"]
-    late = y - 1 not in years and r["dps"] and dps.get(y - 1) == r["dps"] and dps.get(y) != r["dps"]
-    return y - 1 if late else y
-
-
 def _owners() -> dict[str, dict]:
     """{code: {"t", "data"}}"""
     with db.connect() as conn:
@@ -110,7 +101,7 @@ def _risk(code: str, owners: dict[str, dict], structures: dict[str, dict | None]
 
 
 OWN_AGE = 14 * 86400  # shareholders change slowly; group members are renewed more often by ``groups``
-_tried: dict[str, float] = {}  # company without a shareholder table -> when it was asked for
+_tried: dict[str, float] = {}  # company whose shareholder table did not come -> when to ask again
 
 
 def _collect_owners(codes: list[str]) -> None:
@@ -121,11 +112,12 @@ def _collect_owners(codes: list[str]) -> None:
             down = 0
         except ValueError as e:  # trusts have no such table
             log.info("no ownership for %s: %s", c, e)
-            _tried[c] = time.time()
+            _tried[c] = time.time() + 86400
         except Exception as e:  # noqa: BLE001
             down += 1
             if down >= 5:
                 raise  # the source is down: ``refresh`` tries again later
+            _tried[c] = time.time() + 3600
             log.warning("ownership of %s failed: %s", c, e)
 
 
@@ -177,9 +169,9 @@ def _build(today: date, repricing: bool) -> tuple[dict, bool]:
 
     owners = _owners()
     now = time.time()
-    missing = [c for c in codes if c not in owners and now - _tried.get(c, 0.0) > 86400]
+    missing = [c for c in codes if c not in owners and now > _tried.get(c, 0.0)]
     # every collected copy was made on the same day, so they also grow old together: a part at a time
-    old = sorted((c for c in codes if c in owners and now - owners[c]["t"] > OWN_AGE), key=lambda c: owners[c]["t"])[:60]
+    old = sorted((c for c in codes if c in owners and now - owners[c]["t"] > OWN_AGE and now > _tried.get(c, 0.0)), key=lambda c: owners[c]["t"])[:60]
     if missing or old:
         refresh.background("owners", lambda: _collect_owners(missing + old))
     asking = bool(missing) and not refresh.failing("owners")
@@ -194,13 +186,8 @@ def _build(today: date, repricing: bool) -> tuple[dict, bool]:
     returns: dict[str, dict[int, list[float]]] = {}
     for r in data["treasury"]:
         returns.setdefault(r["kcode"], {}).setdefault(int(r["date"][:4]), [0.0, 0.0])[0] += r["amount"]
-    by_code = {c[:5]: b for c, b in fin.items()}
-    paid: dict[str, set[int]] = {}
     for r in data["dividends"]:
-        paid.setdefault(r["kcode"], set()).add(r["year"])
-    for r in data["dividends"]:
-        year = dividend_year(r, paid[r["kcode"]], by_code.get(r["kcode"]))
-        returns.setdefault(r["kcode"], {}).setdefault(year, [0.0, 0.0])[1] += r["total"]
+        returns.setdefault(r["kcode"], {}).setdefault(r["year"], [0.0, 0.0])[1] += r["total"]
     tables = {c: b["data"] for c, b in owners.items()}
     companies = [company(u, fin.get(u["code"]), {y: tuple(v) for y, v in returns.get(u["code"][:5], {}).items()}, today)
                  | {"risk": _risk(u["code"], tables, structures)} for u in chosen]

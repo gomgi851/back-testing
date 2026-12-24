@@ -334,11 +334,11 @@ export function saveConfig(cfg: Config, toUrl: boolean): string | null {
   }
   if (!toUrl) return null
   const hash = `#c=${encode(cfg)}`
-  if (location.pathname === '/') history.replaceState(null, '', location.pathname + location.search + hash)
+  if (location.pathname.startsWith('/backtest')) history.replaceState(null, '', location.pathname + location.search + hash)
   return hash
 }
 
-export const shareUrl = (cfg: Config) => `${location.origin}/#c=${encode(cfg)}`
+export const shareUrl = (cfg: Config) => `${location.origin}/backtest#c=${encode(cfg)}`
 
 // ---- saved portfolios (this browser only) ----------------------------------
 

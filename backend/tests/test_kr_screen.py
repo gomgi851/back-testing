@@ -86,7 +86,7 @@ def test_owner_table_missing_is_not_the_same_as_source_down(monkeypatch):
     monkeypatch.setattr(S, "_tried", {})
     with pytest.raises(OSError):
         S._collect_owners(["1", "2", "3", "4", "5", "6", "7"])
-    assert list(S._tried) == ["1"]
+    assert list(S._tried) == ["1", "2", "3", "4", "5"]  # all of them wait before the next try
 
 
 def _market(monkeypatch, fin, refreshing=False):
@@ -138,11 +138,27 @@ def test_risk_scope(monkeypatch):
 def test_dividend_listed_a_year_late():
     from app.data.kr_returns import settle_years
     row = {"kcode": "00001", "year": 2026, "month": "12", "dps": 100.0}
-    assert settle_years([row], TODAY)[0]["year"] == 2025
-    assert settle_years([row], date(2027, 1, 5))[0]["year"] == 2026  # the period has ended: no longer certain
-    assert [r["year"] for r in settle_years([row, row | {"year": 2025}], TODAY)] == [2026, 2025]
-    assert settle_years([row | {"month": "03"}], TODAY)[0]["year"] == 2026
-    fin = {"years": [{"year": 2025, "dps": 100.0}, {"year": 2026, "dps": None}]}
-    assert S.dividend_year(row, {2024, 2026}, fin) == 2025
-    assert S.dividend_year(row, {2025, 2026}, fin) == 2026
-    assert S.dividend_year(row, {2026}, None) == 2026
+
+    def years(rows, *a):
+        return [r["year"] for r in settle_years(rows, *a)[0]]
+    late = date(2027, 2, 5)
+    moved, confirmed = settle_years([row], TODAY)
+    assert moved[0]["year"] == 2025
+    assert years([row], late) == [2026]  # the period has ended: no longer certain by itself
+    assert years([row], late, None, confirmed) == [2025]  # but it was
+    # the next dividend is late again: the first one moves out of its way
+    assert years([row | {"year": 2027, "dps": 120.0}, row, row | {"year": 2024}], late, None, confirmed) == [2024, 2025, 2026]
+    assert years([row, row | {"year": 2025}], TODAY) == [2025, 2026]
+    assert years([row | {"month": "03"}], TODAY) == [2026]
+    # yearly results settle it, unless they do not show the listed year yet
+    assert years([row], late, {"00001": {2025: 100.0, 2026: 130.0}}) == [2025]
+    assert years([row], late, {"00001": {2025: 100.0, 2026: None}}) == [2026]
+    assert years([row], late, {"00001": {2025: 100.0, 2026: 100.0}}) == [2026]
+
+
+def test_company_filings_say_when_they_are_still_being_read(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app import main
+    monkeypatch.setattr(main.kr_returns, "status", lambda *a: {"ready": False, "error": None})
+    assert TestClient(main.app).get("/api/kr-returns/005930?start=2024&end=2025").json()["status"] == "loading"

@@ -1,18 +1,33 @@
 import { useEffect, useState } from 'react'
 
-export type Page = 'backtest' | 'screen' | 'value' | 'groups' | 'dividends' | 'buyback' | 'ranking'
+export type Page = 'screen' | 'stock' | 'value' | 'ranking' | 'dividends' | 'buyback' | 'groups' | 'backtest'
 
-export const PAGES: { page: Page; path: string; label: string }[] = [
-  { page: 'backtest', path: '/', label: '백테스트' },
-  { page: 'screen', path: '/screen', label: '종목 찾기' },
-  { page: 'value', path: '/value', label: '가치투자' },
-  { page: 'groups', path: '/groups', label: '기업구조' },
-  { page: 'dividends', path: '/dividends', label: '배당' },
-  { page: 'buyback', path: '/buyback', label: '자사주' },
-  { page: 'ranking', path: '/ranking', label: '랭킹' },
+const PATHS: Record<Page, { path: string; label: string }> = {
+  screen: { path: '/screen', label: '종목 찾기' },
+  stock: { path: '/stock', label: '한 종목' },
+  value: { path: '/value', label: '비교' },
+  ranking: { path: '/ranking', label: '순위' },
+  dividends: { path: '/dividends', label: '배당' },
+  buyback: { path: '/buyback', label: '자사주' },
+  groups: { path: '/groups', label: '기업구조' },
+  backtest: { path: '/backtest', label: '백테스트' },
+}
+export const info = (page: Page) => PATHS[page]
+
+/** The menu: one entry may hold several pages, which then show as tabs. */
+export const MENU: { label: string; pages: Page[] }[] = [
+  { label: '종목 찾기', pages: ['screen'] },
+  { label: '종목 분석', pages: ['stock', 'value'] },
+  { label: '주주환원', pages: ['ranking', 'dividends', 'buyback'] },
+  { label: '기업구조', pages: ['groups'] },
+  { label: '백테스트', pages: ['backtest'] },
 ]
 
-const pageOf = (pathname: string): Page => PAGES.find((p) => p.path !== '/' && pathname.startsWith(p.path))?.page ?? 'backtest'
+/** The first page is the stock finder; "/" used to be the backtest, and links to one still open it. */
+if (location.pathname === '/' && /[#&]c=/.test(location.hash)) history.replaceState(null, '', `/backtest${location.hash}`)
+
+export const pageOf = (pathname: string): Page =>
+  (Object.keys(PATHS) as Page[]).find((p) => pathname.startsWith(PATHS[p].path)) ?? 'screen'
 
 const EVENT = 'app:navigate'
 
@@ -49,7 +64,7 @@ const LOAD_EVENT = 'app:backtest-load'
 
 /** Open the backtest page with these stocks at equal weights and run it. */
 export function sendToBacktest(load: BacktestLoad) {
-  navigate('/')
+  navigate('/backtest')
   window.dispatchEvent(new CustomEvent<BacktestLoad>(LOAD_EVENT, { detail: load }))
 }
 

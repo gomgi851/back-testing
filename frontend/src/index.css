@@ -176,6 +176,27 @@ small {
   color: var(--text);
   font-weight: 700;
 }
+.subnav {
+  display: flex;
+  gap: 24px;
+  max-width: var(--page-w);
+  margin: 0 auto;
+  padding: 12px var(--gutter) 0;
+}
+.subnav a {
+  padding: 6px 0;
+  border-bottom: 2px solid transparent;
+  color: var(--text-3);
+  text-decoration: none;
+}
+.subnav a:hover {
+  color: var(--text);
+}
+.subnav a.on {
+  border-color: var(--brand-500);
+  color: var(--text);
+  font-weight: 700;
+}
 .status {
   margin-left: auto;
   color: var(--text-3);
@@ -1152,10 +1173,11 @@ input[type='checkbox'] {
 .line-key.dotted {
   border-top: 2px dotted var(--text-3);
 }
-.tbl.clickable > tbody > tr[tabindex='0'] {
+.tbl.clickable > tbody > tr[tabindex='0'],
+.screen-tbl > tbody > tr {
   cursor: pointer;
 }
-.tbl.clickable > tbody > tr[tabindex='0']:hover > * {
+.tbl.clickable > tbody > tr:is([tabindex='0'], .screen-tbl *):hover > * {
   background: var(--raise);
 }
 /* selected row: text stays bright, the others step back */
@@ -2509,6 +2531,9 @@ td.groups-issues button:hover {
 .tbl small.screen-sub {
   display: block;
   color: var(--text-3);
+}
+.screen-tbl .name-cell a {
+  text-decoration: none;
 }
 .screen-risk > span + span::before {
   content: ', ';

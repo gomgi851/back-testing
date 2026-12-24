@@ -392,7 +392,10 @@ class _Sync:
             for key, _year, fn in missing:
                 self.step = key
                 try:
-                    _store(key, fn())
+                    data = fn()
+                    if not data and _stale(key):
+                        raise ValueError("empty answer")  # a notice page instead of the table
+                    _store(key, data)
                     self.failed.pop(key, None)
                 except Exception as e:  # keep going; a failed year falls back to stale data or stays empty
                     log.warning("kr-returns: %s failed: %s", key, e)
@@ -429,14 +432,43 @@ def status(start: int, end: int, markets: list[str]) -> dict:
     return {"ready": True, "refreshing": _sync.running()}
 
 
-def settle_years(rows: list[dict], today: date) -> list[dict]:
-    """Companies that fix the dividend after the books close are listed under the year of the record
-    date: a dividend for a period that has not ended yet belongs to the period before it."""
-    have = {(r["kcode"], r["year"]) for r in rows}
+def settle_years(rows: list[dict], today: date, dps: dict[str, dict[int, float | None]] | None = None,
+                 confirmed: set[str] | None = None) -> tuple[list[dict], set[str]]:
+    """Move dividends listed a year late to the business year they belong to. Pure function.
 
-    def early(r: dict) -> bool:
-        return (r["year"], int(r["month"] or 12)) >= (today.year, today.month) and (r["kcode"], r["year"] - 1) not in have
-    return [r | {"year": r["year"] - 1} if early(r) else r for r in rows]
+    KIND lists companies that fix the dividend after the books close under the year of the record
+    date. That is certain while the listed period has not ended yet, or when the yearly results
+    (``dps``: {company: {year: per share}}) show the amount for the year before and another one for
+    the listed year. A certain case is returned in the second value, to be passed in again later as
+    ``confirmed``, when the first sign is gone."""
+    confirmed = set(confirmed or ())
+    have = {(r["kcode"], r["year"]) for r in rows}
+    out = []
+    for r in sorted(rows, key=lambda r: r["year"]):  # a moved row makes room for the one after it
+        k, y = r["kcode"], r["year"]
+        mark = f"{k}:{y}:{r['dps']:g}"
+        if (k, y - 1) not in have:
+            known = (dps or {}).get(k, {})
+            if (y, int(r["month"] or 12)) >= (today.year, today.month) or (
+                    r["dps"] and known.get(y - 1) == r["dps"] and known.get(y) not in (None, r["dps"])):
+                confirmed.add(mark)
+            if mark in confirmed:
+                have.discard((k, y))
+                have.add((k, y - 1))
+                r = r | {"year": y - 1}
+        out.append(r)
+    return out, confirmed
+
+
+def _settled(rows: list[dict]) -> list[dict]:
+    from . import kr_finance  # it builds on this module
+
+    known = {c[:5]: {r["year"]: r.get("dps") for r in b["years"]} for c, b in kr_finance.cached(None).items()}
+    before = set(json.loads(db.kv_get("krr:late") or "[]"))
+    rows, after = settle_years(rows, date.today(), known, before)
+    if after != before:
+        db.kv_set("krr:late", json.dumps(sorted(after)))
+    return rows
 
 
 def load(start: int, end: int, markets: list[str]) -> dict:
@@ -448,7 +480,7 @@ def load(start: int, end: int, markets: list[str]) -> dict:
     treasury = [e for y in range(start, end + 1) for m in markets for e in get(f"tr:{m}:{y}", y)]
     # one year more on either side, for ``settle_years``; those only as far as they are stored
     dividends = [r for y in range(start - 1, end + 2) for m in markets for r in get(f"div:{m}:{y}", y)]
-    dividends = [r for r in settle_years(dividends, date.today()) if start <= r["year"] <= end]
+    dividends = [r for r in _settled(dividends) if start <= r["year"] <= end]
     payments = _cached("payments", None) or _stale("payments") or {}
     return {"universe": universe, "treasury": treasury, "dividends": dividends, "payments": payments}
 

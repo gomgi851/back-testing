@@ -93,12 +93,12 @@ def split_since(box: dict | None, shares: float | None) -> bool:
     return bool(before and shares and not 0.8 < shares / before < 1.25)
 
 
-def cached(codes: list[str]) -> dict[str, dict]:
-    """{code: {"t", "shares", "years", "recent"}}: whatever is stored for these companies, without any request. One query for all of them."""
+def cached(codes: list[str] | None) -> dict[str, dict]:
+    """{code: {"t", "shares", "years", "recent"}}: whatever is stored for these companies (None: all), without any request. One query for all of them."""
     with db.connect() as conn:
         rows = conn.execute("SELECT k, v FROM kv WHERE k >= 'krf:' AND k < 'krf;'").fetchall()
-    want = set(codes)
-    boxes = {k[4:]: json.loads(v) for k, v in rows if k[4:] in want}
+    want = None if codes is None else set(codes)
+    boxes = {k[4:]: json.loads(v) for k, v in rows if want is None or k[4:] in want}
     return {c: b for c, b in boxes.items() if b.get("v") == _VERSION}
 
 

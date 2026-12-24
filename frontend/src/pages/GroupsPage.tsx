@@ -463,8 +463,8 @@ function CompanyCard({ c }: { c: GroupCompany }) {
       <div className="own-card-head">
         <strong>{c.name}</strong>
         <span className="muted">{won(c.cap)}</span>
-        <button type="button" className="ghost-btn sm" onClick={() => navigate('/value', `?add=${c.symbol}`)}>
-          가치투자 점검
+        <button type="button" className="ghost-btn sm" onClick={() => navigate('/stock', `?s=${c.symbol}`)}>
+          종목 분석
         </button>
         <button type="button" className="ghost-btn sm" onClick={() => navigate('/dividends', `?add=${c.symbol}`)}>
           배당 조회

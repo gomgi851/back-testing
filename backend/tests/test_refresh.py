@@ -203,3 +203,12 @@ def test_market_list_without_preferred_shares_is_fetched_again():
     assert K._cached("universe", None) is None and K._stale("universe")
     K._store("universe", [{"code": "000010", "pref_cap": 0.0}])
     assert K._cached("universe", None)
+
+
+def test_empty_answer_does_not_replace_filings():
+    from app.data import kr_returns as K
+    K._store("tr:y:1", [{"kcode": "1"}])
+    sync = K._Sync()
+    sync.start([("tr:y:1", 2020, lambda: [])], False)
+    sync.thread.join(5)
+    assert K._stale("tr:y:1") and sync.error

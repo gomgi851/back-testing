@@ -1,0 +1,170 @@
+/* One company on one page: where it stands, how it is owned, what it returned, what it earns. */
+.stock-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px 32px;
+}
+.stock-head h1 {
+  font-size: 28px;
+  line-height: 1.3;
+}
+.stock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.stock-top {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 32px 64px;
+  margin-top: 44px;
+}
+.stock-top.one {
+  grid-template-columns: 1fr;
+}
+
+/* every tick is one listed company; the celadon one is this company */
+.stand {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr) 128px;
+  grid-template-areas: 'label strip place' 'value strip place';
+  gap: 0 20px;
+  align-items: center;
+  padding: 6px 0 22px;
+}
+.stand.plain {
+  grid-template-columns: 1fr;
+  grid-template-areas: 'label' 'value';
+}
+.stock-top.one .stock-standing {
+  display: flex;
+  gap: 64px;
+}
+.stand-label {
+  grid-area: label;
+  color: var(--text-3);
+  font-size: 13px;
+}
+.stand strong {
+  grid-area: value;
+  font-size: 28px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.stand-strip {
+  grid-area: strip;
+  position: relative;
+  height: 40px;
+}
+.stand-strip svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.stand-strip path {
+  stroke: var(--text-3);
+  stroke-width: 1px;
+  stroke-opacity: 0.38;
+  vector-effect: non-scaling-stroke;
+}
+.stand-strip i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  margin-left: -2px;
+  border-radius: 2px;
+  background: var(--brand-500);
+  box-shadow: 0 0 0 3px var(--bg);
+}
+.stand-mid {
+  position: absolute;
+  top: 100%;
+  transform: translateX(-50%);
+  color: var(--text-3);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.stand-place {
+  grid-area: place;
+  color: var(--text-3);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.stand-place b {
+  color: var(--text);
+  font-size: 15px;
+}
+
+.stock-structure h2 {
+  font-size: 16px;
+}
+.stock-signal {
+  border-bottom: 1px solid var(--line);
+}
+.stock-signal summary {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 12px;
+  padding: 11px 0;
+  cursor: pointer;
+  list-style: none;
+}
+.stock-signal summary::-webkit-details-marker {
+  display: none;
+}
+.stock-signal summary span {
+  color: var(--text-3);
+}
+.stock-signal summary b {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.stock-signal.warn summary span {
+  color: var(--warn);
+}
+.stock-signal p {
+  max-width: 60ch;
+  padding: 0 0 14px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.stock-returns {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 32px 64px;
+}
+.stock-returns > .table-wrap {
+  align-self: start;
+}
+.stock-filings {
+  margin-top: 20px;
+}
+.stock-filings summary {
+  width: fit-content;
+  padding: 6px 0;
+  color: var(--text-2);
+  cursor: pointer;
+}
+
+@media (max-width: 1023px) {
+  .stock-top,
+  .stock-returns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .stand {
+    grid-template-columns: 1fr auto;
+    grid-template-areas: 'label place' 'value place' 'strip strip';
+  }
+  .stock-top.one .stock-standing {
+    flex-wrap: wrap;
+    gap: 16px 32px;
+  }
+}

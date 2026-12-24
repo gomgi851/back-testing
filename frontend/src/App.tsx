@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { runBacktest, type BacktestResult } from './api'
 import {
   MAX_ASSETS,
@@ -19,11 +19,15 @@ import DividendsPage from './pages/DividendsPage'
 import GroupsPage from './pages/GroupsPage'
 import RankingPage from './pages/RankingPage'
 import ScreenPage from './pages/ScreenPage'
+import StockPage from './pages/StockPage'
 import ValuePage from './pages/ValuePage'
-import { PAGES, navigate, onBacktestLoad, useRoute, type Page } from './router'
+import { MENU, info, navigate, onBacktestLoad, useRoute, type Page } from './router'
 import { theme } from './theme'
 
 const initial = loadInitialConfig()
+
+const menuOf = (page: Page) => MENU.find((m) => m.pages.includes(page))!
+const title = (page: Page) => (menuOf(page).pages.length > 1 ? `${menuOf(page).label} ${info(page).label}` : info(page).label)
 
 export default function App() {
   const page = useRoute()
@@ -31,7 +35,7 @@ export default function App() {
   const [visited, setVisited] = useState<Set<Page>>(() => new Set([page]))
   useEffect(() => setVisited((v) => (v.has(page) ? v : new Set(v).add(page))), [page])
   useEffect(() => {
-    document.title = `${PAGES.find((p) => p.page === page)!.label} · BACKTEST`
+    document.title = `${title(page)} · BACKTEST`
   }, [page])
   const lastHash = useRef(location.hash) // the backtest's #c=… settings, restored when coming back
   const [cfg, setCfg] = useState<Config>(initial.cfg)
@@ -42,7 +46,9 @@ export default function App() {
   const abortRef = useRef<AbortController | null>(null)
   const mainRef = useRef<HTMLElement>(null)
 
+  const ran = useRef(false)
   const run = async (c: Config = cfg, scroll = true) => {
+    ran.current = true
     const built = toRequest(c)
     if ('error' in built) {
       setError(built.error)
@@ -71,9 +77,9 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (!initial.fresh) run(initial.cfg, false)
+    if (page === 'backtest' && !ran.current && !initial.fresh) run(initial.cfg, false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [page])
 
   useEffect(() => void saveConfig(cfg, false), [cfg])
 
@@ -97,6 +103,19 @@ export default function App() {
       }),
     [],
   )
+
+  // each menu entry opens the tab used last
+  const lastTab = useRef<Record<string, Page>>({})
+  lastTab.current[menuOf(page).label] = page
+  const link = (to: Page) => ({
+    href: info(to).path,
+    onClick: (e: MouseEvent) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return
+      e.preventDefault()
+      if (page === 'backtest' && location.hash) lastHash.current = location.hash
+      navigate(info(to).path, to === 'backtest' ? lastHash.current : '')
+    },
+  })
 
   const share = async () => {
     try {
@@ -123,22 +142,14 @@ export default function App() {
           BACKTEST
         </a>
         <nav className="nav" aria-label="메뉴">
-          {PAGES.map((p) => (
-            <a
-              key={p.page}
-              href={p.path}
-              className={page === p.page ? 'on' : ''}
-              aria-current={page === p.page ? 'page' : undefined}
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey) return
-                e.preventDefault()
-                if (page === 'backtest' && location.hash) lastHash.current = location.hash
-                navigate(p.path, p.page === 'backtest' ? lastHash.current : '')
-              }}
-            >
-              {p.label}
-            </a>
-          ))}
+          {MENU.map((m) => {
+            const on = m.pages.includes(page)
+            return (
+              <a key={m.label} {...link(lastTab.current[m.label] ?? m.pages[0])} className={on ? 'on' : ''} aria-current={on ? 'page' : undefined}>
+                {m.label}
+              </a>
+            )
+          })}
         </nav>
         {loading && (
           <span className="status busy" role="status">
@@ -146,6 +157,16 @@ export default function App() {
           </span>
         )}
       </header>
+
+      {menuOf(page).pages.length > 1 && (
+        <nav className="subnav" aria-label={menuOf(page).label}>
+          {menuOf(page).pages.map((p) => (
+            <a key={p} {...link(p)} className={page === p ? 'on' : ''} aria-current={page === p ? 'page' : undefined}>
+              {info(p).label}
+            </a>
+          ))}
+        </nav>
+      )}
 
       <div className="shell" hidden={page !== 'backtest'}>
         <Builder
@@ -176,6 +197,12 @@ export default function App() {
         </main>
       </div>
 
+      {visited.has('stock') && (
+        <main className="page-main" hidden={page !== 'stock'}>
+          <StockPage active={page === 'stock'} t={theme} />
+          <Footer />
+        </main>
+      )}
       {visited.has('value') && (
         <main className="page-main" hidden={page !== 'value'}>
           <ValuePage active={page === 'value'} t={theme} />

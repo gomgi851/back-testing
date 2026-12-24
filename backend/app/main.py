@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config
-from .data import fundamentals, groups, kr_returns, kr_screen, prices, refresh, splitoffs, value
+from .data import fundamentals, groups, kr_finance, kr_returns, kr_screen, prices, refresh, splitoffs, value
 from .data.symbols import symbol_index
 from .engine import dividends as DV
 from .engine.backtest import BacktestError, run_backtest
@@ -208,7 +208,13 @@ def kr_returns_company(
     if not re.fullmatch(r"\d[0-9A-Z]{5}", code):
         raise HTTPException(400, "종목 코드는 6자리입니다.")
     start, end, ms = _ranking_args(start, end, "kospi,kosdaq")
-    return kr_returns.company_events(kr_returns.load(start, end, ms), code)
+    st = kr_returns.status(start, end, ms)
+    if not st["ready"]:  # an empty answer would read as "never paid anything"
+        return {"status": "loading", "error": st["error"], "treasury": [], "dividends": []}
+    years = (kr_finance.cached([code]).get(code) or {}).get("years") or []
+    return {"status": "ready", "error": None, **kr_returns.company_events(kr_returns.load(start, end, ms), code),
+            # per-share dividends of the yearly results, for years the filings leave out
+            "dps": {r["year"]: r["dps"] for r in years if r["month"] == 12 and r.get("dps")}}
 
 
 @app.get("/api/value")

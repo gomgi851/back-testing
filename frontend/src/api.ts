@@ -335,12 +335,21 @@ export async function fetchKrRanking(start: number, end: number, markets: KrMark
   return res.json()
 }
 
+export type KrFilings = {
+  status: 'loading' | 'ready'
+  error: string | null
+  treasury: KrTreasuryEvent[]
+  dividends: KrDividendRow[]
+  /** dividend per share by business year from the yearly results; may cover years the filings leave out */
+  dps?: Record<string, number>
+}
+
 export async function fetchKrCompany(
   code: string,
   start: number,
   end: number,
   signal?: AbortSignal,
-): Promise<{ treasury: KrTreasuryEvent[]; dividends: KrDividendRow[] }> {
+): Promise<KrFilings> {
   const res = await fetch(`/api/kr-returns/${code}?start=${start}&end=${end}`, { signal })
   if (!res.ok) throw new Error(await parseError(res))
   return res.json()
@@ -571,6 +580,8 @@ export type KrScreen =
       coverage: { universe: number; finance: number; ownership: number }
       companies: ScreenCompany[]
     }
+/** Collection has ended without the data, as opposed to one part failing on the way. */
+export const screenStuck = (r: KrScreen) => r.status === 'loading' && !!r.error && (r.step === 'finance' || r.done >= r.total)
 export const fetchKrScreen = (signal?: AbortSignal) => getJson<KrScreen>('/api/kr-screen', signal)
 
 export const fetchGroups = (signal?: AbortSignal) => getJson<{ groups: GroupRow[]; loading: boolean }>('/api/groups', signal)
