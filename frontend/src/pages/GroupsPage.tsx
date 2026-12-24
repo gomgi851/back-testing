@@ -62,11 +62,7 @@ export default function GroupsPage({ active, t }: { active: boolean; t: ChartThe
   return (
     <div className="page">
       <header className="page-head">
-        <h1>기업구조 — 누가 누구를 지배하나</h1>
-        <p>
-          한국 주식은 실적만큼 구조가 중요해요. 삼성·SK·현대차·LG 등 주요 그룹의 지분 관계와 중복상장, 지주사 할인, 물적분할이
-          주주에게 남긴 결과를 실제 숫자로 봅니다.
-        </p>
+        <h1>기업구조</h1>
       </header>
 
       {error && <p className="run-error">{error}</p>}
@@ -97,7 +93,7 @@ function Overview({ rows, loading, id, onPick }: { rows: GroupRow[]; loading: bo
               <th scope="col">지배 지분</th>
               <th scope="col">개인 실질 지분</th>
               <th scope="col">순환출자</th>
-              <th scope="col">대표 회사의 상장 지분 ÷ 시총</th>
+              <th scope="col">상장 지분 ÷ 시총</th>
             </tr>
           </thead>
           <tbody>
@@ -188,10 +184,10 @@ function GroupPanel({ id, active }: { id: string; active: boolean }) {
             })
           }
         >
-          상장사 전체 균등 백테스트 →
+          균등 백테스트 →
         </button>
       }
-      note="지분율은 최대주주·특수관계인 신고 기준(보통주)이에요. 리츠와 아주 작은 계열사도 뺐습니다. 상장 지분 가치는 보유 지분율 × 상대 회사 시가총액이며, 지주사의 자체 사업·비상장 자회사·빚·우선주는 넣지 않았어요. 보험사가 가진 지분에는 보험 계약자의 몫도 섞여 있습니다."
+      note="구조도의 %는 바로 위 주주의 지분이고, 선은 가장 큰 상장 주주(맨 위는 개인)만 이었어요. 선이 없는 회사는 비상장사나 외부 회사가 최대주주예요. 지분율은 최대주주·특수관계인 신고 기준(보통주)이에요. 리츠와 아주 작은 계열사도 뺐습니다. 상장 지분 가치는 보유 지분율 × 상대 회사 시가총액이며, 지주사의 자체 사업·비상장 자회사·빚·우선주는 넣지 않았어요. 보험사가 가진 지분에는 보험 계약자의 몫도 섞여 있습니다."
     >
       <div className="div-kpis four" style={pfVar('var(--accent)')}>
         <Kpi label="상장사 시가총액 합" value={won(g.total_cap)} sub={`그중 ${share(g.double_counted)}는 계열사끼리 가진 몫`} />
@@ -204,25 +200,24 @@ function GroupPanel({ id, active }: { id: string; active: boolean }) {
         <Kpi
           label="순환출자"
           value={g.loops.length ? `${g.loops.length}개` : '없음'}
-          sub={g.loops.length ? g.loops[0].concat(g.loops[0][0]).map((c) => names[c]).join(' → ') : '상장사 사이의 고리 기준'}
+          sub={g.loops.length ? g.loops[0].concat(g.loops[0][0]).map((c) => names[c]).join(' → ') : '상장사 기준'}
         />
       </div>
 
       <div className="own-head">
         <h4>지분 구조도</h4>
-        <span className="muted">위가 주주, 아래가 보유 회사 · 회사를 누르면 얽힌 지분이 모두 표시돼요</span>
+        <span className="muted">회사를 누르면 얽힌 지분이 표시돼요</span>
       </div>
       <OwnershipChart g={g} selected={sel} onSelect={setSel} />
       {cur && <CompanyCard c={cur} />}
 
       {discounted.length > 0 && (
         <div className="callout">
-          <strong>들고 있는 상장 지분보다 싸게 거래되는 회사</strong>
+          <strong>보유 지분 가치보다 싼 회사</strong>
           <ul>
             {discounted.map((c) => (
               <li key={c.code}>
-                <b>{c.name}</b> 시가총액 {won(c.cap)} · 상장 계열사 지분 가치 {won(c.listed_stakes)} → 지분 가치보다{' '}
-                <b>{((1 - c.cap / c.listed_stakes) * 100).toFixed(0)}%</b> 낮음
+                <b>{c.name}</b> 시총 {won(c.cap)} · 지분 가치 {won(c.listed_stakes)} <b>−{((1 - c.cap / c.listed_stakes) * 100).toFixed(0)}%</b>
               </li>
             ))}
           </ul>
@@ -367,7 +362,7 @@ function Splits({ active, t }: { active: boolean; t: ChartTheme }) {
 
   return (
     <Panel
-      title="물적분할과 인적분할, 주주에게 남은 것"
+      title="물적분할·인적분할 사례"
       aside={
         <div className="segmented small" role="group" aria-label="분할 방식">
           <button type="button" className={kind === 'physical' ? 'on' : ''} onClick={() => setKind('physical')}>
@@ -378,27 +373,13 @@ function Splits({ active, t }: { active: boolean; t: ChartTheme }) {
           </button>
         </div>
       }
-      note="발표 직전 거래일 종가에서 시작한 주가 수익률이에요. 배당은 주식과 코스피 모두 뺐습니다. 인적분할은 새로 받은 주식까지 합친 가치로 계산했어요. 널리 알려진 사례만 골랐기 때문에 물적분할 전체의 평균이 아니고, 주가에는 업황 등 다른 원인도 함께 들어 있어요. 코스피도 일부 대형주의 움직임에 크게 좌우됩니다."
+      note="물적분할은 떼어낸 회사를 모회사가 100% 갖는 방식, 인적분할은 기존 주주가 새 회사 주식을 지분율대로 받는 방식이에요. 발표 직전 거래일 종가에서 시작한 주가 수익률이에요. 배당은 주식과 코스피 모두 뺐습니다. 인적분할은 새로 받은 주식까지 합친 가치로 계산했어요. 널리 알려진 사례만 골랐기 때문에 물적분할 전체의 평균이 아니고, 주가에는 업황 등 다른 원인도 함께 들어 있어요. 코스피도 일부 대형주의 움직임에 크게 좌우됩니다."
     >
-      <p className="split-lead">
-        {kind === 'physical' ? (
-          <>
-            <b>물적분할</b>은 떼어낸 회사를 모회사가 100% 갖는 방식이에요. 기존 주주는 새 회사 주식을 받지 못하고, 그 회사가 따로
-            상장하면 성장 사업의 몫이 새 투자자와 나뉩니다.
-          </>
-        ) : (
-          <>
-            <b>인적분할</b>은 기존 주주가 새 회사 주식을 지분율대로 받는 방식이에요. 두 회사를 모두 갖게 되니 사업을 통째로 잃지는
-            않습니다.
-          </>
-        )}
-        {list.length > 0 && (
-          <>
-            {' '}
-            아래 {list.length}건 중 발표 1년 뒤 코스피보다 뒤처진 경우는 {behind('y1')}건, 지금까지로 보면 {behind('now')}건이에요.
-          </>
-        )}
-      </p>
+      {list.length > 0 && (
+        <p className="split-lead">
+          코스피보다 뒤처진 사례 <b>1년 뒤 {behind('y1')}/{list.length}</b> · <b>지금까지 {behind('now')}/{list.length}</b>
+        </p>
+      )}
       {error && <p className="run-error">{error}</p>}
       {!cases && !error && <p className="muted center">주가를 불러오는 중…</p>}
       {list.length > 0 && (
@@ -505,39 +486,41 @@ function Issues({ rows }: { rows: GroupRow[] }) {
     },
     {
       title: '물적분할 뒤 상장',
-      fact: '위 분할 사례 표에서 회사별 결과를 볼 수 있어요',
+      fact: '위 분할 사례 표 참고',
       text: '성장 사업을 보고 샀는데 그 사업이 자회사로 떨어져 나가 따로 상장하면, 기존 주주의 몫이 줄어듭니다.',
       check: '큰돈이 필요한 성장 사업이 회사 안에 있다면, 자금을 어떻게 마련할 계획인지 살펴보세요.',
     },
     {
       title: '인색한 주주환원',
-      fact: '회사별 배당과 자사주 매입은 주주환원 랭킹에서 비교할 수 있어요',
+      fact: '주주환원 랭킹에서 비교',
       text: '번 돈을 배당이나 소각으로 돌려주지 않고 쌓아 두면 자본이 놀아 ROE가 낮아져요. 낮은 PBR의 흔한 이유입니다.',
       check: '자사주는 사는 것보다 소각하는지가 중요해요. 발행주식 수가 실제로 줄었는지 확인하세요.',
     },
   ]
   return (
     <Panel
-      title="한국 주식, 무엇이 문제로 꼽히나"
+      title="한국 주식의 문제점"
       aside={
         <span className="link-row">
           <button type="button" className="ghost-btn sm" onClick={() => navigate('/ranking')}>
             주주환원 랭킹 →
           </button>
           <button type="button" className="ghost-btn sm" onClick={() => navigate('/value')}>
-            가치투자 체크리스트 →
+            가치투자 →
           </button>
         </span>
       }
     >
       <div className="checklist">
         {items.map((x) => (
-          <div key={x.title} className="check-card issue">
-            <span className="check-title">{x.title}</span>
-            {x.fact && <small className="issue-fact">{x.fact}</small>}
+          <details key={x.title} className="check-card issue">
+            <summary>
+              <span className="check-title">{x.title}</span>
+              {x.fact && <small className="issue-fact">{x.fact}</small>}
+            </summary>
             <p>{x.text}</p>
             <p className="issue-check">{x.check}</p>
-          </div>
+          </details>
         ))}
       </div>
     </Panel>
@@ -584,15 +567,15 @@ function Rules() {
         {RULES.map((r) => (
           <li key={r.title}>
             <time>{r.date}</time>
-            <div>
-              <strong>{r.title}</strong>
+            <details>
+              <summary>{r.title}</summary>
               <p>
                 {r.text}{' '}
                 <a href={r.url} target="_blank" rel="noreferrer">
                   출처
                 </a>
               </p>
-            </div>
+            </details>
           </li>
         ))}
       </ol>

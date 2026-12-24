@@ -108,7 +108,7 @@ export default function StockPicker({
                   })
                 }
               >
-                이 종목들로 균등 백테스트 →
+                균등 백테스트 →
               </button>
             </li>
           )}

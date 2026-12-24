@@ -183,9 +183,7 @@ export default function Builder({ cfg, setCfg, colors, loading, error, onRun, on
 
           {pf.assets.length === 0 ? (
             <p className="pf-empty">
-              한국·미국 주식, ETF 무엇이든 검색해서 담으세요.
-              <br />
-              예) 애플 30% + 삼성전자 70%
+              종목을 검색해서 담으세요
             </p>
           ) : (
             <ul className="assets">
@@ -293,7 +291,6 @@ export default function Builder({ cfg, setCfg, colors, loading, error, onRun, on
             <span aria-hidden>~</span>
             <input type="date" aria-label="종료일" value={cfg.end} onChange={(e) => set({ end: e.target.value })} />
           </div>
-          {!cfg.start && <p className="hint">모든 종목의 데이터가 있는 가장 이른 날부터 시작합니다.</p>}
         </Group>
 
         <Group title="투자금">
@@ -388,7 +385,6 @@ export default function Builder({ cfg, setCfg, colors, loading, error, onRun, on
               )
             })}
           </div>
-          <p className="hint">지수는 배당 미포함 가격지수예요. 배당까지 비교하려면 S&P 500 TR을 켜세요.</p>
         </Group>
       </div>
 

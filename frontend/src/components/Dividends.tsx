@@ -31,15 +31,14 @@ export default function DividendTab({ r, t, ccy }: Props) {
       {anyPayer && <StockDividendPanel r={r} port={port} ccy={ccy} t={t} />}
       <section className="link-card">
         <div>
-          <b>자사주 매입·주주환원은 별도 페이지에서 볼 수 있어요</b>
-          <span>배당 수익률, 자사주 매입 수익률, 주주환원율, 발행주식 수 변화</span>
+          <b>주주환원·자사주</b>
         </div>
         <button
           type="button"
           className="ghost-btn"
           onClick={() => navigate('/buyback', `?s=${r.assets.map((a) => a.symbol).join(',')}`)}
         >
-          이 종목들 주주환원 보기 →
+          보기 →
         </button>
       </section>
       {(port.dividend_ledger?.length ?? 0) > 0 && <DividendLedger r={r} port={port} ccy={ccy} t={t} />}
@@ -97,7 +96,7 @@ function AnnualPanel({ r, port, ccy, t }: { r: BacktestResult; port: SeriesResul
   return (
     <Panel
       title="연도별 배당 수령액"
-      aside={growth != null ? <span className="panel-aside">수령액 연평균 증가율 <b className="mono">{pct(growth)}</b></span> : null}
+      aside={growth != null ? <span className="panel-aside">연평균 <b className="mono">{pct(growth)}</b></span> : null}
       note={`배당락일 기준 보유 수량 × 주당 배당금(${ccy === 'KRW' ? '원화' : '달러'} 환산). ${
         r.meta.dividends === 'reinvest' ? '받은 즉시 같은 종목에 재투자했어요.' : '재투자하지 않고 현금으로 보유했어요.'
       } 원금 대비 배당률은 그해 배당 ÷ 그해 말까지 투입한 원금이에요.`}
@@ -326,7 +325,7 @@ function StockDividendPanel({ r, port, ccy, t }: { r: BacktestResult; port: Seri
                 ))}
               </select>
             )}
-            <span className="muted">{asset.currency === 'KRW' ? '원' : '달러'} · 현재 주식 기준</span>
+            <span className="muted">{asset.currency === 'KRW' ? '원' : '달러'}</span>
           </div>
           <EChart option={opt} height={240} ariaLabel={`${asset.name} 연도별 주당 배당금`} />
         </div>
@@ -382,7 +381,7 @@ export function ShareholderReturnPanel({
 
   return (
     <Panel
-      title="주주환원 · 자사주 매입"
+      title="비교"
       note={
         <>
           회사 전체 기준이에요(Yahoo Finance 재무제표, 최근 4~5개 회계연도). 수익률은 최근 회계연도 금액 ÷ 현재 시가총액,
@@ -395,7 +394,7 @@ export function ShareholderReturnPanel({
       {error ? (
         <p className="muted center pad">{error}</p>
       ) : !data ? (
-        <p className="muted center pad">재무 데이터를 불러오는 중… (처음 조회하는 종목은 몇 초 걸려요)</p>
+        <p className="muted center pad">불러오는 중…</p>
       ) : (
         <>
           <div className="table-wrap">
@@ -467,7 +466,7 @@ export function ShareholderReturnPanel({
                       ))}
                     </select>
                   )}
-                  <span className="muted">회계연도별, {cur.currency === 'KRW' ? '원' : '달러'}</span>
+                  <span className="muted">{cur.currency === 'KRW' ? '원' : '달러'}</span>
                 </div>
                 {payoutOpt && <EChart option={payoutOpt} height={260} ariaLabel="현금배당과 자사주 매입 차트" />}
               </div>

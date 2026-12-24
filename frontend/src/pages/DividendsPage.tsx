@@ -50,10 +50,6 @@ export default function DividendsPage({ active, t }: { active: boolean; t: Chart
     <div className="page">
       <header className="page-head">
         <h1>배당 조회</h1>
-        <p>
-          종목을 추가하면 지급 주기, 배당수익률, 배당 성장률, 연속 증가 연수와 전체 지급 이력을 보여줘요. 한국·미국 주식과
-          ETF 모두 됩니다.
-        </p>
       </header>
 
       <StockPicker
@@ -71,10 +67,10 @@ export default function DividendsPage({ active, t }: { active: boolean; t: Chart
 
       {error && <p className="run-error">{error}</p>}
       {!symbols.length ? (
-        <div className="panel empty-panel">위 검색창에서 종목을 추가하세요.</div>
+        <div className="panel empty-panel">종목을 추가하세요</div>
       ) : (
         <Panel
-          title="배당 비교"
+          title="비교"
           aside={
             <label className="calc">
               투자금
@@ -198,20 +194,20 @@ function StockDetail({ x, t }: { x: StockDividends; t: ChartTheme }) {
   return (
     <Panel
       title={`${x.name} 배당 상세`}
-      aside={<span className="panel-aside">데이터 {x.data_start} ~ {x.last_date}</span>}
+      aside={<span className="panel-aside">{x.data_start?.slice(0, 4)}년부터</span>}
+      note="주당 배당은 분할·병합을 반영한 현재 주식 기준이에요. 지급 이력의 주당 배당금은 당시 기준(이후 분할 되돌림)이고 날짜는 배당락일이에요. 연도별 배당수익률은 연간 배당 ÷ 연말 주가예요."
     >
       <div className="sub-chart-grid first">
         <div className="sub-chart">
           <div className="sub-chart-head">
             <h4>연도별 주당 배당금</h4>
-            <span className="muted">{c === 'KRW' ? '원' : '달러'} · 현재 주식 기준</span>
+            <span className="muted">{c === 'KRW' ? '원' : '달러'}</span>
           </div>
           <EChart option={dps} height={240} ariaLabel={`${x.name} 연도별 주당 배당금`} />
         </div>
         <div className="sub-chart">
           <div className="sub-chart-head">
             <h4>연도별 배당수익률</h4>
-            <span className="muted">연간 배당 ÷ 연말 주가</span>
           </div>
           <EChart option={yld} height={240} ariaLabel={`${x.name} 연도별 배당수익률`} />
         </div>
@@ -221,7 +217,7 @@ function StockDetail({ x, t }: { x: StockDividends; t: ChartTheme }) {
         <div className="sub-chart-head">
           <h4>지급 이력</h4>
           <span className="muted">
-            {hist.length.toLocaleString()}회 · 배당락일 기준{hasSplit ? ' · 주당 배당은 당시 기준(이후 분할 되돌림)' : ''}
+            {hist.length.toLocaleString()}회
           </span>
         </div>
         <div className="table-wrap tall">
@@ -295,12 +291,12 @@ function DividendCalendar({ rows, invest, t }: { rows: StockDividends[]; invest:
       aside={
         <span className="rank-tools">
           <span className="panel-aside">
-            {moneyKo(invest, 'KRW')}을 {rows.length}종목에 똑같이 나눴을 때
+            {moneyKo(invest, 'KRW')} 균등 투자
           </span>
           {flaggedCount > 0 && (
             <label className="check" title="평소의 1.5배 이상인 지급(특별배당·데이터 오류 의심)">
               <input type="checkbox" checked={skipFlagged} onChange={(e) => setSkipFlagged(e.target.checked)} />
-              특별·이상 지급 {flaggedCount}건 빼기
+              특별배당 {flaggedCount}건 제외
             </label>
           )}
         </span>

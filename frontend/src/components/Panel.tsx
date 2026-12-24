@@ -1,16 +1,41 @@
-import type { CSSProperties, ReactNode } from 'react'
+import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 
 export const pfVar = (color: string) => ({ '--pf': color }) as CSSProperties
 
+/** ``note`` (how the numbers are made) stays folded behind the ⓘ button. */
 export function Panel({ title, aside, children, note }: { title: string; aside?: ReactNode; children: ReactNode; note?: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const id = useId()
   return (
     <section className="panel">
       <div className="panel-head">
-        <h3>{title}</h3>
+        <h3>
+          {title}
+          {note && (
+            <button
+              type="button"
+              className="info-btn"
+              aria-label={`${title} 계산 기준`}
+              aria-expanded={open}
+              aria-controls={id}
+              onClick={() => setOpen((x) => !x)}
+            >
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>
+                <circle cx="8" cy="8" r="6.75" fill="none" stroke="currentColor" strokeWidth="1.3" />
+                <path d="M8 7.3v3.9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                <circle cx="8" cy="4.9" r="0.95" fill="currentColor" />
+              </svg>
+            </button>
+          )}
+        </h3>
         {aside}
       </div>
+      {note && (
+        <p className="note" id={id} hidden={!open}>
+          {note}
+        </p>
+      )}
       {children}
-      {note && <p className="note">{note}</p>}
     </section>
   )
 }

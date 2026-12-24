@@ -89,7 +89,7 @@ export default function SymbolSearch({ onPick, exclude, disabled }: Props) {
         ref={inputRef}
         value={text}
         disabled={disabled}
-        placeholder={disabled ? '종목은 최대 25개까지 담을 수 있어요' : '종목 검색해서 추가 — 애플, 삼성전자, SPY…'}
+        placeholder={disabled ? '종목은 최대 25개까지 담을 수 있어요' : '종목 검색'}
         role="combobox"
         aria-label="종목 검색"
         aria-expanded={show}

@@ -29,6 +29,9 @@ export default function App() {
   // pages stay mounted after their first visit so results survive tab switches
   const [visited, setVisited] = useState<Set<Page>>(() => new Set([page]))
   useEffect(() => setVisited((v) => (v.has(page) ? v : new Set(v).add(page))), [page])
+  useEffect(() => {
+    document.title = `${PAGES.find((p) => p.page === page)!.label} · BACKTEST`
+  }, [page])
   const lastHash = useRef(location.hash) // the backtest's #c=… settings, restored when coming back
   const [cfg, setCfg] = useState<Config>(initial.cfg)
   const [result, setResult] = useState<BacktestResult | null>(null)
@@ -138,11 +141,12 @@ export default function App() {
             </a>
           ))}
         </nav>
-        <MarketClock />
-        <span className={`status ${loading ? 'busy' : ''}`}>
-          <span className="status-dot" aria-hidden />
-          {loading ? '계산 중' : '준비됨'}
-        </span>
+        {loading && (
+          <span className="status busy" role="status">
+            <span className="status-dot" aria-hidden />
+            계산 중…
+          </span>
+        )}
       </header>
 
       <div className="shell" hidden={page !== 'backtest'}>
@@ -170,10 +174,7 @@ export default function App() {
           ) : (
             <Welcome onPreset={applyPreset} />
           )}
-          <footer className="footer mono">
-            DATA: Yahoo Finance · KRX KIND · Naver · NASDAQ Trader — 세금·수수료 미반영, 소수점 매매 가정. 투자 판단의 근거로
-            사용하지 마세요.
-          </footer>
+          <Footer extra="세금·수수료 미반영" />
         </main>
       </div>
 
@@ -211,30 +212,12 @@ export default function App() {
   )
 }
 
-function Footer() {
+function Footer({ extra }: { extra?: string }) {
   return (
-    <footer className="footer mono">
-      DATA: Yahoo Finance · KRX KIND · Naver · WiseReport · NASDAQ Trader — 투자 판단의 근거로 사용하지 마세요.
+    <footer className="footer">
+      <span>{extra ? `${extra} · ` : ''}투자 판단의 근거로 사용하지 마세요</span>
+      <span>Yahoo Finance · KRX KIND · Naver · WiseReport · NASDAQ Trader</span>
     </footer>
-  )
-}
-
-function MarketClock() {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 30_000)
-    return () => clearInterval(id)
-  }, [])
-  const fmt = (tz: string) => now.toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' })
-  return (
-    <div className="clocks mono" aria-label="시장 시각">
-      <span>
-        <b>서울</b> {fmt('Asia/Seoul')}
-      </span>
-      <span>
-        <b>뉴욕</b> {fmt('America/New_York')}
-      </span>
-    </div>
   )
 }
 
@@ -246,40 +229,18 @@ function Welcome({ onPreset }: { onPreset: (k: string) => void }) {
         <br />
         <span className="accent">지금 얼마가 됐을까?</span>
       </h1>
-      <p className="welcome-sub">
-        왼쪽에서 한국·미국 주식과 ETF를 자유롭게 섞어 담고 비중을 정하세요. 액면분할·병합, 배당 재투자, 일별 환율까지 반영한 총수익을 계산합니다.
-      </p>
 
       <section className="preset-list" aria-label="예시 포트폴리오">
-        <div className="section-label mono">예시 포트폴리오 — 클릭하면 바로 실행</div>
+        <div className="section-label mono">예시 포트폴리오</div>
         {PRESETS.map((p, i) => (
           <button key={p.key} type="button" className="preset-row" onClick={() => onPreset(p.key)}>
             <span className="preset-no mono">{String(i + 1).padStart(2, '0')}</span>
             <span className="preset-title">{p.title}</span>
             <span className="preset-desc">{p.desc}</span>
-            <span className="preset-run mono">실행 ▸</span>
+            <span className="preset-run mono">→</span>
           </button>
         ))}
       </section>
-
-      <dl className="spec mono">
-        <div>
-          <dt>분할·병합</dt>
-          <dd>액면분할·병합·무상증자 자동 조정</dd>
-        </div>
-        <div>
-          <dt>배당</dt>
-          <dd>배당락일 기준 재투자 / 현금</dd>
-        </div>
-        <div>
-          <dt>환율</dt>
-          <dd>USD/KRW 일별 환산</dd>
-        </div>
-        <div>
-          <dt>벤치마크</dt>
-          <dd>KOSPI · S&P 500 · S&P 500 TR</dd>
-        </div>
-      </dl>
     </div>
   )
 }
@@ -290,7 +251,7 @@ function Skeleton() {
       <div className="sk sk-title" />
       <div className="sk sk-kpi" />
       <div className="sk sk-board" />
-      <p className="muted mono center">FETCHING PRICE HISTORY… 처음 조회하는 종목은 몇 초 걸릴 수 있어요</p>
+      <p className="muted mono center">주가를 불러오는 중…</p>
     </div>
   )
 }

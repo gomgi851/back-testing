@@ -109,11 +109,7 @@ export default function ValuePage({ active, t }: { active: boolean; t: ChartThem
   return (
     <div className="page">
       <header className="page-head">
-        <h1>가치투자 체크리스트</h1>
-        <p>
-          훌륭한 기업을 적당한 가격에. 버핏이 기업을 볼 때 따지는 것들을 재무제표 숫자로 점검해요. 먼저 사업이 좋은지 보고, 그다음
-          지금 가격이 내재가치보다 충분히 싼지(안전마진) 봅니다.
-        </p>
+        <h1>가치투자</h1>
       </header>
 
       <StockPicker
@@ -131,10 +127,10 @@ export default function ValuePage({ active, t }: { active: boolean; t: ChartThem
 
       {error && <p className="run-error">{error}</p>}
       {!symbols.length ? (
-        <div className="panel empty-panel">위 검색창에서 종목을 추가하세요.</div>
+        <div className="panel empty-panel">종목을 추가하세요</div>
       ) : (
         <Panel
-          title="한눈에 비교"
+          title="비교"
           note="재무제표는 Yahoo Finance 연간 자료(최근 4~5개 회계연도)예요. 내재가치는 오너 어닝을 10년 성장 + 영구 성장으로 할인한 값(할인율 10%)이고, 아래 상세에서 가정을 바꿔 볼 수 있어요. 은행·보험은 부채 항목을 빼고 봅니다."
         >
           <div className="table-wrap">
@@ -232,7 +228,7 @@ function RiskSignals({ risk }: { risk: KrRisk }) {
     <div className="sub-chart">
       <div className="sub-chart-head">
         <h4>한국 주식 구조 점검</h4>
-        <span className="muted">{warns ? `주의 ${warns}개` : '눈에 띄는 위험 신호 없음'} · 버핏 점수에는 넣지 않아요</span>
+        <span className="muted">{warns ? `주의 ${warns}개` : '눈에 띄는 위험 신호 없음'}</span>
         {risk.group && (
           <button type="button" className="ghost-btn sm" onClick={() => navigate('/groups', `?g=${risk.group}`)}>
             {risk.group_name} 그룹 구조 보기 →
@@ -241,7 +237,8 @@ function RiskSignals({ risk }: { risk: KrRisk }) {
       </div>
       <div className="checklist">
         {risk.signals.map((s) => (
-          <div key={s.key} className={`check-card ${s.status === 'warn' ? 'warn' : 'pass'}`}>
+          <details key={s.key} className={`check-card ${s.status === 'warn' ? 'warn' : 'pass'}`}>
+            <summary>
             <div className="check-head">
               <span className="check-icon" aria-hidden>
                 {s.status === 'warn' ? '!' : '✓'}
@@ -250,8 +247,9 @@ function RiskSignals({ risk }: { risk: KrRisk }) {
               <span className="check-status">{s.status === 'warn' ? '주의' : '양호'}</span>
             </div>
             <strong className="check-value sm">{s.value}</strong>
+            </summary>
             <p>{s.why}</p>
-          </div>
+          </details>
         ))}
       </div>
     </div>
@@ -268,30 +266,31 @@ function ValueDetail({ r, t, risk }: { r: ValueReport; t: ChartTheme; risk: KrRi
 
   return (
     <Panel
-      title={`${r.name} — 버핏의 눈으로`}
+      title={r.name ?? r.symbol}
       aside={
         <span className="panel-aside">
-          {r.first_year}~{r.last_year} 회계연도{r.industry ? ` · ${r.industry}` : ''}
+          {r.first_year}~{r.last_year}{r.industry ? ` · ${r.industry}` : ''}
         </span>
       }
+      note="오너 어닝 = 순이익 + 감가상각 − 설비투자예요. 내재가치는 계산이 아니라 가정에 크게 좌우되는 추정값이라, 보수적으로 잡고 넉넉한 안전마진을 두는 용도로만 보세요. 한국 주식 구조 점검 결과는 버핏 점수에 넣지 않아요."
     >
       <div className={`verdict ${vd.tone}`}>
         <ScoreBar r={r} />
         <p>
-          <strong>{vd.quality}</strong>, 지금은 <strong>{vd.price}</strong>이에요.
+          <strong>{vd.quality}</strong> · <strong>{vd.price}</strong>
           {r.cagr_10y != null && (
-            <>
-              {' '}
-              10년 전에 사서 배당을 재투자하며 들고 있었다면 연평균 <strong>{pct(r.cagr_10y, true)}</strong>
-              {r.cagr_20y != null && <> (20년 {pct(r.cagr_20y, true)})</>}였어요.
-            </>
+            <span>
+              10년 연평균 {pct(r.cagr_10y, true)}
+              {r.cagr_20y != null && ` · 20년 ${pct(r.cagr_20y, true)}`}
+            </span>
           )}
         </p>
       </div>
 
       <div className="checklist">
         {(r.checks ?? []).map((c) => (
-          <div key={c.key} className={`check-card ${c.status}`}>
+          <details key={c.key} className={`check-card ${c.status}`}>
+            <summary>
             <div className="check-head">
               <span className="check-icon" aria-hidden>
                 {STATUS[c.status].icon}
@@ -301,8 +300,9 @@ function ValueDetail({ r, t, risk }: { r: ValueReport; t: ChartTheme; risk: KrRi
             </div>
             <strong className="check-value">{checkValue(c)}</strong>
             <CheckExtra c={c} ccy={ccy} />
+            </summary>
             <p>{c.why}</p>
-          </div>
+          </details>
         ))}
       </div>
 
@@ -312,14 +312,12 @@ function ValueDetail({ r, t, risk }: { r: ValueReport; t: ChartTheme; risk: KrRi
         <div className="sub-chart">
           <div className="sub-chart-head">
             <h4>수익성</h4>
-            <span className="muted">높고 꾸준할수록 해자가 있다는 신호</span>
           </div>
           <EChart option={quality} height={230} ariaLabel={`${r.name} ROE와 이익률`} />
         </div>
         <div className="sub-chart">
           <div className="sub-chart-head">
             <h4>순이익 vs 오너 어닝</h4>
-            <span className="muted">오너 어닝 = 순이익 + 감가상각 − 설비투자</span>
           </div>
           <EChart option={earnings} height={230} ariaLabel={`${r.name} 순이익과 오너 어닝`} />
         </div>
@@ -384,7 +382,7 @@ function IntrinsicValue({ r }: { r: ValueReport }) {
         {label} <b>{pct(value, false)}</b>
       </span>
       <input type="range" min={min} max={max} step={0.005} value={value} onChange={(e) => set(Number(e.target.value))} />
-      <small>{hint}</small>
+      {hint && <small>{hint}</small>}
     </label>
   )
 
@@ -392,7 +390,6 @@ function IntrinsicValue({ r }: { r: ValueReport }) {
     <div className="sub-chart">
       <div className="sub-chart-head">
         <h4>내재가치와 안전마진</h4>
-        <span className="muted">가정을 움직여 보세요 · 보수적일수록 안전합니다</span>
       </div>
       <div className="dcf">
         <div className="dcf-inputs">
@@ -404,8 +401,8 @@ function IntrinsicValue({ r }: { r: ValueReport }) {
             0.2,
             `과거: 오너 어닝 ${pct(v.growth_history.owner_earnings, true)}, 순이익 ${pct(v.growth_history.net_income, true)}/년`,
           )}
-          {slider('할인율 (기대 수익률)', discount, setDiscount, 0.06, 0.15, '버핏은 장기 국채 금리보다 넉넉히 높게 잡아요')}
-          {slider('10년 뒤 영구 성장률', terminal, setTerminal, 0, 0.04, '경제 성장률 수준 이하로')}
+          {slider('할인율 (기대 수익률)', discount, setDiscount, 0.06, 0.15, '')}
+          {slider('10년 뒤 영구 성장률', terminal, setTerminal, 0, 0.04, '')}
           <p className="muted small">
             기준 오너 어닝(최근 3년 평균) {moneyShort(base, ccy)} · 순현금 {moneyShort(v.net_cash, ccy)} · 주식 수{' '}
             {(shares / 1e6).toLocaleString('ko-KR', { maximumFractionDigits: 0 })}백만 주
@@ -425,15 +422,14 @@ function IntrinsicValue({ r }: { r: ValueReport }) {
             <strong className={mos == null ? '' : mos >= 0 ? 'up' : 'down'}>{mos == null ? '–' : pct(mos, true)}</strong>
           </div>
           <div>
-            <span>이 가격 아래면 매수 고려</span>
+            <span>안전마진 25% 가격</span>
             <strong>{buyBelow != null ? fmtLocal(buyBelow, ccy) : '–'}</strong>
-            <small>내재가치에서 25% 깎은 값</small>
           </div>
         </div>
       </div>
       <div className="table-wrap">
         <table className="tbl sens-tbl">
-          <caption>성장률 × 할인율에 따른 주당 내재가치 (현재가 {fmtLocal(price, ccy)})</caption>
+          <caption>주당 내재가치 민감도</caption>
           <thead>
             <tr>
               <th scope="col">성장률 \ 할인율</th>
@@ -461,10 +457,6 @@ function IntrinsicValue({ r }: { r: ValueReport }) {
           </tbody>
         </table>
       </div>
-      <p className="muted small">
-        내재가치는 계산이 아니라 추정이에요. 그래서 가치투자자는 숫자를 정밀하게 맞히기보다 대략 맞히는 데 만족하고, 가정이
-        틀려도 버틸 만큼 넉넉한 안전마진이 있을 때만 삽니다. 투자 판단의 근거로 쓰지 마세요.
-      </p>
     </div>
   )
 }

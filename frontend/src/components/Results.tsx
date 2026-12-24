@@ -23,7 +23,6 @@ export default function Results({ result: r, theme: t, onShare, shared }: Props)
   const ccy = r.meta.base_currency as Currency
   const [tab, setTab] = useState<Tab>('perf')
   const ports = r.series.filter((s) => s.kind === 'portfolio')
-  const benches = r.series.filter((s) => s.kind === 'benchmark')
   const [focusKey, setFocusKey] = useState(ports[0]?.key ?? r.series[0].key)
   const focus = r.series.find((s) => s.key === focusKey) ?? r.series[0]
   const m0 = r.series[0].metrics
@@ -34,17 +33,11 @@ export default function Results({ result: r, theme: t, onShare, shared }: Props)
       <header className="res-head">
         <div className="res-title-wrap">
           <h2 className="res-title">
-            <span className="tag">RESULT</span> 백테스트 결과
+            백테스트 결과
           </h2>
-          <p className="res-meta mono">
-            {r.meta.start} → {r.meta.end} <i>·</i> {num(m0.years, 1)}Y <i>·</i> {ccy} <i>·</i> 배당{' '}
+          <p className="res-meta">
+            {r.meta.start.replaceAll('-', '.')} – {r.meta.end.replaceAll('-', '.')} <i>·</i> {num(m0.years, 1)}년 <i>·</i> 배당{' '}
             {r.meta.dividends === 'reinvest' ? '재투자' : '현금'} <i>·</i> {REBALANCE_LABEL[r.meta.rebalance]}
-            {r.meta.fx_used && (
-              <>
-                {' '}
-                <i>·</i> USD/KRW 일별 환산
-              </>
-            )}
           </p>
         </div>
         <div className="res-actions">
@@ -78,10 +71,9 @@ export default function Results({ result: r, theme: t, onShare, shared }: Props)
         focusKey={focus.key}
         onFocus={setFocusKey}
       />
-      <Insight ports={ports} benches={benches} />
 
       <nav className="tabs" role="tablist" aria-label="결과 상세">
-        {TABS.map(([k, label], i) => (
+        {TABS.map(([k, label]) => (
           <button
             key={k}
             type="button"
@@ -90,7 +82,6 @@ export default function Results({ result: r, theme: t, onShare, shared }: Props)
             className={tab === k ? 'on' : ''}
             onClick={() => setTab(k)}
           >
-            <span className="fkey">F{i + 1}</span>
             {label}
           </button>
         ))}
@@ -126,7 +117,7 @@ function KpiStrip({ s, ccy, t, hasContrib }: { s: SeriesResult; ccy: Currency; t
         <div className="kpi-name">
           <span className="pf-dot" aria-hidden />
           {s.name}
-          {s.kind === 'benchmark' && <span className="tag dim">BENCH</span>}
+          {s.kind === 'benchmark' && <span className="tag dim">벤치마크</span>}
         </div>
         <div className="kpi-value mono">{moneyKo(m.final_value, ccy)}</div>
         <div className="kpi-sub mono">
@@ -184,7 +175,6 @@ function Leaderboard({
   focusKey: string
   onFocus: (k: string) => void
 }) {
-  const ranked = [...series].sort((a, b) => (b.metrics.cagr ?? -9) - (a.metrics.cagr ?? -9)).map((s) => s.key)
   const maxCagr = Math.max(...series.map((s) => Math.abs(s.metrics.cagr ?? 0)), 1e-9)
   const maxDd = Math.max(...series.map((s) => Math.abs(s.metrics.max_drawdown)), 1e-9)
   return (
@@ -193,7 +183,6 @@ function Leaderboard({
         <table className="tbl board-tbl">
           <thead>
             <tr>
-              <th scope="col" className="rank">#</th>
               <th scope="col">이름</th>
               <th scope="col" className="hide-sm">추이</th>
               <th scope="col">최종 금액</th>
@@ -216,7 +205,6 @@ function Leaderboard({
                   onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onFocus(s.key)}
                   aria-label={`${s.name} 자세히 보기`}
                 >
-                  <td className="rank mono">{ranked.indexOf(s.key) + 1}</td>
                   <th scope="row" className="name-cell">
                     <span className={`line-key ${s.kind === 'benchmark' ? 'dashed' : ''}`} style={{ borderColor: color }} aria-hidden />
                     <span>
@@ -248,20 +236,6 @@ function Leaderboard({
         </table>
       </div>
     </section>
-  )
-}
-
-function Insight({ ports, benches }: { ports: SeriesResult[]; benches: SeriesResult[] }) {
-  const best = [...ports].sort((a, b) => (b.metrics.cagr ?? -1) - (a.metrics.cagr ?? -1))[0]
-  const bench = benches[0]
-  if (!best || !bench || best.metrics.cagr == null || bench.metrics.cagr == null) return null
-  const diff = (best.metrics.cagr - bench.metrics.cagr) * 100
-  return (
-    <p className="insight">
-      <span className="tag">INSIGHT</span>
-      {withJosa(best.name, '이', '가')} {bench.name}보다 연 <b className="mono">{Math.abs(diff).toFixed(2)}%p</b>{' '}
-      {diff >= 0 ? '높은 수익률을 냈어요' : '낮은 수익률을 냈어요'}
-    </p>
   )
 }
 
@@ -364,7 +338,7 @@ function ReturnsTab({ r, t }: { r: BacktestResult; t: ChartTheme }) {
       <Panel
         title="월별 수익률"
         aside={<SeriesSelect series={r.series} value={key} onChange={setKey} />}
-        note="단위 %. 상승은 빨강, 하락은 파랑이에요(±10%에서 가장 진함)."
+        note="상승은 빨강, 하락은 파랑이에요(±10%에서 가장 진함)."
       >
         <MonthlyHeatmap s={s} t={t} />
       </Panel>
@@ -729,17 +703,4 @@ function downloadCsv(r: BacktestResult) {
   a.download = `backtest_${r.meta.start}_${r.meta.end}.csv`
   a.click()
   URL.revokeObjectURL(url)
-}
-
-/** Korean subject particle: picks 이/가 from the final syllable's batchim. */
-function withJosa(word: string, withBatchim: string, without: string): string {
-  const last = word.trim().slice(-1)
-  const code = last.charCodeAt(0) - 0xac00
-  if (code < 0 || code > 11171) {
-    // digits / latin: read aloud in Korean
-    const map: Record<string, boolean> = { '0': true, '1': true, '3': true, '6': true, '7': true, '8': true, L: true, M: true, N: true, R: true }
-    const b = map[last.toUpperCase()]
-    return b === undefined ? `${word}${without}` : `${word}${b ? withBatchim : without}`
-  }
-  return `${word}${code % 28 ? withBatchim : without}`
 }

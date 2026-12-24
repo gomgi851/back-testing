@@ -3,7 +3,7 @@
 한국·미국 주식과 ETF를 자유롭게 섞은 포트폴리오를 과거 데이터로 검증하는 웹 서비스입니다.
 **액면분할·병합, 배당 재투자, 일별 환율**까지 반영한 총수익(Total Return)을 계산하고, 코스피·S&P 500과 비교합니다.
 
-![스크린샷](docs/screenshot.png)
+![스크린샷](docs/screenshot.jpg)
 
 > 투자 판단의 근거로 사용하지 마세요. 무료 데이터(Yahoo Finance 등) 기반이며 세금·수수료·슬리피지는 반영하지 않습니다.
 
@@ -239,7 +239,7 @@ backend/app
 backend/tests          엔진·API 테스트 (pytest)
 frontend/src
   App.tsx              상단 탭, 백테스트 실행 흐름
-  router.ts            페이지 경로 (/, /value, /dividends, /buyback, /ranking)
+  router.ts            페이지 경로 (/, /value, /groups, /dividends, /buyback, /ranking)
   pages/               ValuePage(가치투자), GroupsPage(기업구조), DividendsPage(배당 조회), BuybackPage(주주환원·자사주), RankingPage(주주환원 랭킹)
   components/          Builder(설정 패널), SymbolSearch(자동완성), StockPicker(조회 종목 목록), Results(결과 + 탭), Dividends(배당 탭·주주환원 패널), EChart
   charts.ts            ECharts 옵션 (성장, 낙폭, 연도별, 배당)

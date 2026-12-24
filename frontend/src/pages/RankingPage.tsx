@@ -138,11 +138,7 @@ export default function RankingPage({ active, t }: { active: boolean; t: ChartTh
   return (
     <div className="page">
       <header className="page-head">
-        <h1>국내 주주환원 랭킹</h1>
-        <p>
-          코스피 상위 500·코스닥 상위 300 중 시가총액 5,000억 원 이상 기업의 자사주 매입과 배당을 모아, 규모·지속성·성장까지
-          반영한 주주환원스코어로 순위를 매겨요.
-        </p>
+        <h1>주주환원 랭킹</h1>
       </header>
 
       <div className="rank-controls">
@@ -220,10 +216,10 @@ export default function RankingPage({ active, t }: { active: boolean; t: ChartTh
           <section className="div-kpis four" aria-label="랭킹 요약">
             {(
               [
-                ['대상 기업', `${ready.totals.companies.toLocaleString()}곳`, `유니버스 ${ready.universe}곳 중 환원 기록이 있는 곳`],
-                ['자사주 매입 합계', moneyKo(ready.totals.buyback, 'KRW'), `${ready.start}~${ready.end}년 취득 공시 기준`],
-                ['배당 합계', moneyKo(ready.totals.dividend, 'KRW'), '사업연도 기준 현금배당 총액'],
-                ['총 주주환원', moneyKo(ready.totals.total, 'KRW'), `자사주 ${pct(ready.totals.buyback / (ready.totals.total || 1))}`],
+                ['대상 기업', `${ready.totals.companies.toLocaleString()}곳`, `전체 ${ready.universe}곳 중`],
+                ['자사주 매입 합계', moneyKo(ready.totals.buyback, 'KRW'), `${ready.start}~${ready.end}년`],
+                ['배당 합계', moneyKo(ready.totals.dividend, 'KRW'), '사업연도 기준'],
+                ['총 주주환원', moneyKo(ready.totals.total, 'KRW'), `자사주 비중 ${pct(ready.totals.buyback / (ready.totals.total || 1))}`],
               ] as const
             ).map(([label, value, sub]) => (
               <div key={label} className="div-kpi">
@@ -270,7 +266,7 @@ export default function RankingPage({ active, t }: { active: boolean; t: ChartTh
                 </span>
               </span>
             }
-            note={`${ready.prev_window ? `순위 옆 화살표는 1년 전 같은 길이 기간(${ready.prev_window.start}~${ready.prev_window.end}년, 점수는 ${ready.prev_window.metric_end}년까지) 순위와 비교한 변동이에요(시가총액은 현재 기준). ` : ''}점수 = 평균 환원수익률^0.4 × 지속성^0.3 × 환원 성장^0.2 × 재무건전성^0.1 × 자사주 승수 × 분기배당 가점. 환원수익률은 해마다 (자사주 매입 + 배당) ÷ 현재 시가총액이며, ${
+            note={`코스피 상위 500·코스닥 상위 300 중 시가총액 5,000억 원 이상 기업이 대상이에요. ${ready.prev_window ? `순위 옆 화살표는 1년 전 같은 길이 기간(${ready.prev_window.start}~${ready.prev_window.end}년, 점수는 ${ready.prev_window.metric_end}년까지) 순위와 비교한 변동이에요(시가총액은 현재 기준). ` : ''}점수 = 평균 환원수익률^0.4 × 지속성^0.3 × 환원 성장^0.2 × 재무건전성^0.1 × 자사주 승수 × 분기배당 가점. 환원수익률은 해마다 (자사주 매입 + 배당) ÷ 현재 시가총액이며, ${
               ready.end > ready.metric_end ? `올해(${ready.end}년)는 아직 끝나지 않아 점수는 ${ready.metric_end}년까지로 계산하고 금액에만 포함해요. ` : ''
             }자사주 매입은 KRX KIND 취득 공시의 체결 금액(스톡옵션 지급용 포함), 배당은 KIND 배당정보(사업연도 기준) 총액입니다. 자본준비금을 줄여 주는 감액배당처럼 배당정보에 오르지 않는 배당은 빠질 수 있어요.`}
           >
@@ -392,8 +388,7 @@ function SyncProgress({ d }: { d: Extract<KrRanking, { status: 'loading' }> }) {
     <div className="panel sync-panel" role="status">
       <strong>공시 데이터를 모으는 중이에요</strong>
       <p className="muted">
-        처음 조회하는 기간은 KRX KIND·네이버에서 연도별 자료를 받아와 1분 정도 걸려요. 한 번 받은 자료는 저장해 두고 다시 쓰니
-        다음부터는 바로 열립니다.
+        처음 한 번만 1분 정도 걸려요.
       </p>
       <div className="sync-bar" aria-hidden>
         <i style={{ width: `${Math.max(4, p * 100)}%` }} />
@@ -469,10 +464,10 @@ function CompanyDetail({
   const option = useMemo(() => krYearlyOption(c.yearly, metricEnd, t), [c.yearly, metricEnd, t])
 
   const parts: [string, string, string][] = [
-    ['평균 환원수익률', pct(c.avg_tsy), '^0.4'],
+    ['평균 환원수익률', pct(c.avg_tsy), '연평균'],
     ['지속성', `${(c.persistence * 100).toFixed(0)}점`, `배당 ${c.dividend_years}/${c.metric_years}년 · 자사주 ${c.buyback_years}/${c.metric_years}년`],
     ['환원 성장', `${c.cagr_score.toFixed(2)}`, `연 ${pct(c.cagr, true)}`],
-    ['재무건전성', c.health.toFixed(2), '순이익 ÷ 환원액, 최대 1.2'],
+    ['재무건전성', c.health.toFixed(2), '최대 1.2'],
     ['자사주 승수', `×${c.buyback_multiplier.toFixed(2)}`, `자사주 비중 ${pct(c.buyback_share)}`],
     ['분기배당 가점', `×${c.quarterly_bonus.toFixed(2)}`, `연 4회 지급 ${c.quarterly_years}년`],
   ]
@@ -510,14 +505,13 @@ function CompanyDetail({
         <div className="sub-chart">
           <div className="sub-chart-head">
             <h4>연도별 주주환원</h4>
-            <span className="muted">{end > metricEnd ? `* ${end}년은 진행 중` : '사업연도·공시연도 기준'}</span>
+            <span className="muted">{end > metricEnd ? `* ${end}년은 진행 중` : ''}</span>
           </div>
           <EChart option={option} height={220} ariaLabel={`${c.name} 연도별 배당과 자사주 매입`} />
         </div>
         <div className="sub-chart">
           <div className="sub-chart-head">
             <h4>순위 추이</h4>
-            <span className="muted">같은 길이 기간을 1년씩 앞당겨 매긴 순위</span>
           </div>
           {histOption ? (
             <EChart option={histOption} height={220} ariaLabel={`${c.name} 기간별 주주환원 순위`} />
@@ -530,7 +524,7 @@ function CompanyDetail({
       <div>
         <div className="sub-chart">
           <div className="sub-chart-head">
-            <h4>배당 (KIND 배당정보)</h4>
+            <h4>배당</h4>
           </div>
           {err ? (
             <p className="muted">{err}</p>

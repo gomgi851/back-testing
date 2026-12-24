@@ -87,16 +87,15 @@ export default function OwnershipChart({ g, selected, onSelect }: { g: GroupDeta
         </svg>
       </div>
       <p className="own-legend">
-        <span>%는 바로 위 주주의 지분이에요. 선은 가장 큰 상장 주주(맨 위는 개인)만 이었어요. 선이 없는 회사는 비상장사나 외부 회사가 최대주주예요.</span>
         <span>
-          <i className="owner" /> 고른 회사의 주주
+          <i className="owner" /> 주주
         </span>
         <span>
-          <i className="owned" /> 고른 회사가 가진 곳
+          <i className="owned" /> 보유
         </span>
         {nodes.some((n) => n.loop) && (
           <span>
-            <b>↺</b> 위쪽 회사 지분을 다시 가진 곳 (순환출자)
+            <b>↺</b> 순환출자
           </span>
         )}
       </p>
