@@ -252,7 +252,7 @@ function Strip({ m, value, all }: { m: (typeof METRICS)[number]; value: number |
   const lo = at(0.02)
   const hi = at(0.95)
   const x = (v: number) => (hi > lo ? Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100)) : 50)
-  const middle = at(0.5)
+  const middle = (values[(values.length - 1) >> 1] + values[values.length >> 1]) / 2
   const place = value == null ? 0 : 1 + values.filter((v) => (m.low ? v < value : v > value)).length
   return (
     <div className="stand">
