@@ -191,7 +191,7 @@ function GroupPanel({ id, active }: { id: string; active: boolean }) {
           상장사 전체 균등 백테스트 →
         </button>
       }
-      note="지분율은 최대주주·특수관계인 신고 기준(보통주)이고 1% 미만 연결은 그림에서 뺐어요. 리츠와 아주 작은 계열사도 뺐습니다. 상장 지분 가치는 보유 지분율 × 상대 회사 시가총액이며, 지주사의 자체 사업·비상장 자회사·빚·우선주는 넣지 않았어요. 보험사가 가진 지분에는 보험 계약자의 몫도 섞여 있습니다."
+      note="지분율은 최대주주·특수관계인 신고 기준(보통주)이에요. 리츠와 아주 작은 계열사도 뺐습니다. 상장 지분 가치는 보유 지분율 × 상대 회사 시가총액이며, 지주사의 자체 사업·비상장 자회사·빚·우선주는 넣지 않았어요. 보험사가 가진 지분에는 보험 계약자의 몫도 섞여 있습니다."
     >
       <div className="div-kpis four" style={pfVar('var(--accent)')}>
         <Kpi label="상장사 시가총액 합" value={won(g.total_cap)} sub={`그중 ${share(g.double_counted)}는 계열사끼리 가진 몫`} />
@@ -210,7 +210,7 @@ function GroupPanel({ id, active }: { id: string; active: boolean }) {
 
       <div className="own-head">
         <h4>지분 구조도</h4>
-        <span className="muted">왼쪽이 주주, 오른쪽이 보유 회사 · 회사를 누르면 관련 지분만 보여요</span>
+        <span className="muted">왼쪽이 주주, 오른쪽이 보유 회사 · 회사를 누르면 얽힌 지분이 모두 표시돼요</span>
       </div>
       <OwnershipChart g={g} selected={sel} onSelect={setSel} />
       {cur && <CompanyCard c={cur} />}

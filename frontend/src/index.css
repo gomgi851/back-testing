@@ -2880,64 +2880,98 @@ body {
 .own-node rect {
   fill: var(--panel-2);
   stroke: var(--line-2);
+  transition: stroke 0.15s;
 }
 .own-node.people rect {
-  fill: var(--accent-dim);
-  stroke: rgba(255, 176, 32, 0.5);
+  fill: #2a2314;
+  stroke: rgba(255, 176, 32, 0.45);
 }
 .own-node:hover rect,
-.own-node:focus-visible rect,
+.own-node:focus-visible rect {
+  stroke: var(--text-3);
+}
 .own-node.on rect {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+.own-node.owner rect {
   stroke: var(--accent);
   stroke-width: 1.5;
 }
-.own-node.dim text {
+.own-node.owned rect {
+  stroke: #338ced;
+  stroke-width: 1.5;
+}
+.own-node.owner .own-sub {
+  fill: var(--accent);
+  font-weight: 700;
+}
+.own-node.owned .own-sub {
+  fill: #6db1f7;
+  font-weight: 700;
+}
+.own-node.dim,
+.own-pct.dim {
   opacity: 0.35;
-}
-.own-node.dim rect {
-  stroke-opacity: 0.4;
-}
-.own-node text {
-  text-anchor: middle;
 }
 .own-name {
   fill: var(--text);
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 700;
 }
 .own-sub {
   fill: var(--text-3);
-  font-size: 11.5px;
+  font-size: 12px;
 }
-.own-edge path {
+.own-loop {
+  fill: var(--accent);
+  font-size: 15px;
+  font-weight: 800;
+  text-anchor: end;
+}
+.own-line {
   fill: none;
-  stroke: var(--line-2);
-  stroke-width: 1;
-}
-.own-edge.main path {
-  stroke: #66707e;
+  stroke: #4a5462;
   stroke-width: 1.5;
 }
-.own-edge.dim {
-  opacity: 0.25;
+.own-line.on {
+  stroke: var(--text-2);
 }
-.own-edge.loop path {
-  stroke: var(--accent);
-  stroke-width: 1.5;
-  stroke-dasharray: 5 4;
+.own-line.dim {
+  opacity: 0.35;
 }
-.own-edge.on path {
-  stroke: var(--accent);
-  stroke-width: 2;
+.own-pct rect {
+  fill: var(--bg);
+  stroke: var(--line);
 }
-.own-edge text {
+.own-pct text {
   fill: var(--text-2);
   font-size: 11.5px;
   font-weight: 700;
   text-anchor: middle;
-  paint-order: stroke;
-  stroke: var(--bg);
-  stroke-width: 4px;
+}
+.own-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.own-legend i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 5px;
+  border: 2px solid var(--accent);
+  border-radius: 3px;
+  vertical-align: -1px;
+}
+.own-legend i.owned {
+  border-color: #338ced;
+}
+.own-legend b {
+  color: var(--accent);
 }
 .own-card,
 .callout {
