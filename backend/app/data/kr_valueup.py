@@ -89,11 +89,11 @@ _MARK = r"(?:[-–•·ㆍ○●□■▶►◆◇ㅇ※*√✓]|[①-⑳]|\(\d{
 _CUT = re.compile(rf"(?<!^)\s(?={_MARK}\s*\S)|(?<=[다요]\.)\s|\s(?=\((?:목표|이행|실적|기존|변경|현황)\))|\s/\s")
 _PAST_HEAD = re.compile(r"이행\s*(현황|실적|평가|점검|사항|내역)|현황\s*(진단|분석)|진단|추진\s*(실적|현황)|목표\s*(초과\s*)?달성\s*(현황|여부)|초과\s*달성|재무\s*(실적|성과)|핵심\s*지표\s*현황|달성\s*현황")
 _COMPANY_HEAD = re.compile(r"가칭|자회사|계열사|^\S*\s*(\(주\)|㈜|주식회사)\s*\S+$")  # what follows is about another company
-_GOAL_HEAD = re.compile(r"목표|계획\s*수립|향후\s*계획|제고\s*계획$|Value-?up|정책|Target|추진\s*(계획|방향|전략)", re.I)
+_GOAL_HEAD = re.compile(r"목표|계획\s*수립|향후\s*계획|제고\s*계획\s*(\((?!.*기준)|(의\s*)?기본\s*방향|$)|Value-?up|정책|Target|추진\s*(계획|방향|전략)", re.I)
 _HEAD = re.compile(rf"^(?:\d{{1,2}}[.)](?!\d)|[ⅠⅡⅢⅣⅤ]|□|■|○|▶|<|\[|【|[가-하]\.|\(\d\))")
 _PAST = re.compile(r"조기\s*달성|초과\s*달성|달성\s*(완료|함|했|하였|\()|기록|완료|하락|개선\s*(추세|중)|\((이행|실적|현황|기존)\)|(이행|실적|현황|이행\s*평가)\s*[:：]|과거|에서\s*'?\d{2,4}\s*년|기제시|대비\s*(저|고)평가|였|했다|됐")
 _WANT = re.compile(r"목표|지향|target|유지|추진|이상|이내|까지|상향|추구|확보|수준|달성|최소|환원율\s*:|확대", re.I)
-_OTHER = re.compile(r"spread|스프레드|COE|Peer|업종|동종|경쟁사|가칭|자회사|검토|초과\s*시|경우|달성\s*시|충족\s*시|→|준수율", re.I)
+_OTHER = re.compile(r"spread|스프레드|COE|Peer|업종|동종|경쟁사|가칭|자회사|검토|초과\s*시|경우|달성\s*시|충족\s*시|\d\s*(?:%|배)[^→]*→|준수율", re.I)
 # words that make a target another measure than ours, and what to call it
 _BASES = [("별도", "별도"), ("누적", "누적"), (r"\d\s*(개\s*)?년?\s*[도간]?\s*\)?\s*평균|평균\s*(ROE|PBR|배당|총?\s*주주\s*환원)", "여러 해 평균"), ("조정", "조정 이익"), ("잉여|FCF|영업현금", "현금흐름"),
           (r"비경상|일회성|특별(?!\s*배당)|경상|제외", "일회성 제외")]
@@ -119,8 +119,24 @@ class Item:
     dated: tuple[int, int, int] | None  # the part repeats what was filed that day
 
 
+_ONE = r"\d{1,3}(?:\.\d+)?\s*(?:%|배)(?:\s*(?:이상|수준))?"
+# "ROE : '24~'26년 8%, '27년 이후 10%" and "주주환원율 연결기준 40% & 별도기준 50%"
+_TWO = re.compile(rf"(?P<name>.*?(?:{'|'.join(_NAMES.values())})\s*:?\s*)(?P<a>'?\d\d(?:\d\d)?년?\s*~\s*'?\d\d(?:\d\d)?년\s*{_ONE}|(?:연결|별도)\s*기준\s*{_ONE})"
+                  rf"\s*[,&/]\s*(?P<b>'?\d\d(?:\d\d)?년\s*(?:이후|부터|까지)?\s*{_ONE}|(?:연결|별도)\s*기준\s*{_ONE})(?P<rest>[^%]*|\s*\(.*\))", re.I)
+
+
+def _aims(part: str) -> list[str]:
+    """A sentence that gives one measure two aims as two sentences; of a result and then an aim, the aim."""
+    if (m := _TWO.fullmatch(part)) and not re.search(rf"달성|{_PAST.pattern}", part):
+        return [m["name"] + m["a"], m["name"] + m["b"] + m["rest"]]
+    done, comma, aim = part.rpartition(", ")
+    if comma and re.search(rf"달성$|{_PAST.pattern}", done) and re.search(r"목표\s*\d", aim) and any(re.search(n, aim) for n in _NAMES.values()):
+        return [aim]
+    return [part]
+
+
 def _items(text: str) -> list[Item]:
-    for a, b in ((r"[`’‘´＇]", "'"), (r"[∼〜～]", "~"), ("％", "%")):
+    for a, b in ((r"[`’‘´＇]", "'"), (r"[∼〜～]", "~"), ("％", "%"), (r"(환원율)\s*\(TSR\)", r"\1")):
         text = re.sub(a, b, text)
     lines: list[str] = []
     before = ""
@@ -135,7 +151,8 @@ def _items(text: str) -> list[Item]:
         before = line
     out: list[Item] = []
     past, other, base, year, dated = False, False, None, None, None
-    for part in (p.strip() for line in lines for p in _CUT.split(line)):
+    for part in (a.strip() for line in lines for whole in (_aims(line) if _TWO.fullmatch(line) else [line])
+                 for p in _CUT.split(whole) for a in _aims(p.strip())):
         if not part:
             continue
         if _HEAD.match(part) or re.match(r"\*.*기준\)?$", part) or (len(part) < 25 and not re.search(r"\d\s*(%|배)", part)):
@@ -198,6 +215,8 @@ def _read(text: str, filed: int) -> tuple[list[dict], set[str]]:
         other = _OTHER.search(part)
         if other and other[0] == "Peer" and "상회하는" in part:
             other = None
+        if "→" in part and not ahead and not re.search("목표|지향|이상|유지|추진|까지", part):
+            continue  # "이익 증가 → ROE 10% 달성"
         if gone or other or (item.past and not ahead):
             continue  # what lies after the filing cannot be a result, wherever it stands
         for metric, names in _NAMES.items():
@@ -265,7 +284,8 @@ def cancel_promise(text: str, filed: int = 0) -> str | None:
     for i, item in enumerate(items):
         part, past = item.part, item.past or 0 < max(_years(item.part), default=9999) < filed
         # a share of income to be returned is no number of the cancellation
-        own = re.sub(r"(순이익|배당금|재원|차익|대금|FCF|현금흐름|성향|CET1|비중)[^\d]{0,14}\d+(\.\d+)?(\s*%?\s*[~-]\s*\d+)?\s*%|\d+\s*%\s*(목표|지향)", "", part)
+        own = re.sub(r"(TSR|환원율)((?!자사주|자기주식)[^\d]){0,14}\d+(\.\d+)?\s*%", "", part)
+        own = re.sub(r"(순이익|배당금|재원|차익|대금|FCF|현금흐름|성향|CET1|비중)[^\d]{0,14}\d+(\.\d+)?(\s*%?\s*[~-]\s*\d+)?\s*%|\d+\s*%\s*(목표|지향)", "", own)
         if "소각" in part and not past and not _PAST.search(part) and not re.search(r"검토|(저평가|합병)\s*시", part) and not re.search(r"(달성|진행|시행|이행)$|실시\s*(\(|$)|RCPS|상환전환|우선주\s*(상환|소각)", part) \
                 and re.search(r"\d\s*(만\s*)?(주|원|%)|\d\s*억|\d\s*조|전량|전부|절반|보유\s*(중인\s*)?(자사주|자기주식)\s*소각", own):
             if i and not re.search(r"주식|자사주|주\b", part):  # the line before says whose

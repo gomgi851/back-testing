@@ -69,8 +69,26 @@ def test_targets_that_were_changed():
     assert {(m, low) for m, low, *_ in _read(text)} == {("return", 0.5), ("roe", 0.15)}
     # changed in words we do not read: the old number is gone all the same
     plan = _filing("1", "2025-06-01", text="- ROE 12% 이상 목표\n- PBR 1배 목표")
-    report = _filing("2", "2026-06-01", "기업가치 제고 계획(자율공시)(이행현황)", "- ROE : '25년 5.7% 달성, 합병으로 '30년 ROE 목표 15% 이상으로 상향")
+    report = _filing("2", "2026-06-01", "기업가치 제고 계획(자율공시)(이행현황)", "- 합병에 따라 ROE 목표를 상향 조정")
     assert [t["metric"] for t in V.promise([report, plan])["targets"]] == ["pbr"]
+
+
+def test_two_aims_or_a_result_and_an_aim_in_one_sentence():
+    assert _read("3. 목표 설정\n- ROE : '24~'26년 8%, '27년 이후 10%", 2026) == {("roe", 0.08, 0.08, "", 2026, None), ("roe", 0.1, 0.1, "", 2027, None)}
+    assert _read("- 2030년 주주환원율 연결기준 40% & 별도기준 50%\n(DPS 매년 10% 이상 성장)", 2026) \
+        == {("return", 0.4, 0.4, "", 2030, None), ("return", 0.5, 0.5, "", 2030, "별도")}
+    assert _read("- ROE : '25년 5.7% 달성, 합병으로 '30년 ROE 목표 15% 이상으로 상향", 2026) == {("roe", 0.15, 0.15, "이상", 2030, None)}
+    assert _read("- ROE : '25년 5.7% 달성, 배당성향 20% 기록", 2026) == set()
+    assert _read("- PBR : '23년 0.6배 → '25년 0.9배로 상승", 2026) == set()
+    assert _read("- ROE 8% 달성, 2030년 ROE 목표 15% 이상", 2026) == {("roe", 0.15, 0.15, "이상", 2030, None)}
+    assert _read("- ROE 연결기준 8% & 별도기준 10% 기록", 2026) == _read("- 영업이익 증가 → ROE 10% 달성", 2026) == set()
+    assert len(_read("- 2030년 주주환원율 연결기준 40% / 별도기준 50%", 2026)) == 2
+    assert V.cancel_promise("- TSR 제고를 위해 자사주 3% 소각 추진", 2026) == "TSR 제고를 위해 자사주 3% 소각 추진"
+    assert V.cancel_promise("- 주주환원율(TSR) 35% 이상 범위 내 자사주 매입·소각 추진", 2026) is None
+    # the plan is repeated under a heading about its progress
+    text = "2. 이행현황\n□ '25년~'27년 기업가치 제고 계획('24년 8월 발표)\n- 총 주주환원율(TSR) 35% 이상\n- TSR 35%+ 범위 내 자사주 매입·소각 추진\n□ 주주환원 이행현황\n- 총주주환원율(TSR) '25년 35.0% 달성"
+    assert _read(text, 2026) == {("return", 0.35, 0.35, "이상", 2027, None)} and V.cancel_promise(text, 2026) is None
+    assert _read("2. 이행현황\n□ 기업가치 제고 계획(2025.08.25 기준)\n- ROE 12.8%", 2026) == set()
 
 
 def test_broken_lines():
