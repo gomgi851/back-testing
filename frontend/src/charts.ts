@@ -1,4 +1,4 @@
-import type { SplitCase, KrRankPoint, KrYear, ValueYear, BacktestResult, DividendProfile, Fundamentals, SeriesResult } from './api'
+import type { ScreenCompany, SplitCase, KrRankPoint, KrYear, ValueYear, BacktestResult, DividendProfile, Fundamentals, SeriesResult } from './api'
 import type { EChartsOption } from './components/EChart'
 import { money, moneyShort, pct, pct2, type Currency } from './format'
 import type { ChartTheme } from './theme'
@@ -536,6 +536,80 @@ export function rankHistoryOption(points: KrRankPoint[], color: string, t: Chart
         lineStyle: { width: 2, color },
         itemStyle: { color, borderColor: t.surface, borderWidth: 2 },
         label: { show: true, position: 'top', color: t.text, fontSize: 11, formatter: (p: { value: unknown }) => (p.value ? `${p.value}위` : '') },
+      },
+    ],
+  }
+}
+
+const PBR_RANGE = [0.15, 20]
+const ROE_RANGE = [-0.3, 0.4]
+const clamp = (v: number, [lo, hi]: number[]) => Math.min(hi, Math.max(lo, v))
+
+/**
+ * Price against profitability: cheap to the left, profitable at the top. ``hits`` stand out, in the order of the
+ * list, and the first ones are named. What lies beyond the axes sits on the edge; the tooltip has the real figure.
+ */
+export function screenMapOption(all: ScreenCompany[], hits: ScreenCompany[], limits: { pbr: number | null; roe: number | null }, t: ChartTheme): EChartsOption {
+  const known = (c: ScreenCompany) => c.pbr != null && c.pbr > 0 && c.roe != null
+  const chosen = new Set(hits.map((c) => c.code))
+  const point = (c: ScreenCompany) => ({ id: c.symbol, value: [clamp(c.pbr!, PBR_RANGE), clamp(c.roe!, ROE_RANGE)], c })
+  const shown = hits.filter(known)
+  const named = new Set(shown.slice(0, 15).map((c) => c.symbol))
+  const line = { color: t.neutral, type: [4, 3], width: 1 }
+  const inside = (v: number | null, [lo, hi]: number[]) => v != null && v > lo && v < hi
+  const axis = { axisLine: { show: false }, axisTick: { show: false }, splitLine: { lineStyle: { color: t.grid } } }
+  const label = { color: t.textMuted, fontSize: 12, fontFamily: t.mono }
+  const name = { nameTextStyle: { color: t.textMuted, fontSize: 13, fontFamily: t.mono } }
+  return {
+    ...base(t),
+    grid: { left: 8, right: 56, top: 32, bottom: 48 },
+    tooltip: {
+      ...tooltip(t, {}),
+      trigger: 'item',
+      formatter: ({ data: { c } }: { data: { c: ScreenCompany } }) =>
+        `<b>${escapeHtml(c.name)}</b>` +
+        [['PBR', `${c.pbr!.toFixed(2)}배`], ['3년 ROE', pct(c.roe)], ['환원수익률', pct2(c.return_yield)], ['시가총액', moneyShort(c.market_cap, 'KRW')]]
+          .map(([k, v]) => `<div style="display:flex;justify-content:space-between;gap:18px;line-height:1.7"><span style="color:#b3bdbb">${k}</span><b style="font-weight:600">${v}</b></div>`)
+          .join(''),
+    },
+    xAxis: {
+      type: 'log',
+      min: PBR_RANGE[0],
+      max: PBR_RANGE[1],
+      name: 'PBR',
+      nameLocation: 'middle',
+      nameGap: 30,
+      ...name,
+      ...axis,
+      splitLine: { show: false },
+      axisLabel: { ...label, customValues: [0.2, 0.5, 1, 2, 5, 10, 20], formatter: (v: number) => `${v}배` },
+    },
+    yAxis: { type: 'value', position: 'right', min: ROE_RANGE[0], max: ROE_RANGE[1], interval: 0.1, name: '3년 ROE', ...name, ...axis, axisLabel: { ...label, formatter: (v: number) => `${Math.round(v * 100)}%` } },
+    series: [
+      {
+        type: 'scatter',
+        data: all.filter((c) => known(c) && !chosen.has(c.code)).map(point),
+        symbolSize: 8,
+        itemStyle: { color: t.neutral, opacity: 0.4 },
+        markLine: {
+          silent: true,
+          symbol: 'none',
+          label: { show: false },
+          lineStyle: line,
+          data: [
+            ...(inside(limits.pbr, PBR_RANGE) ? [{ xAxis: limits.pbr! }] : []),
+            ...(inside(limits.roe, ROE_RANGE) ? [{ yAxis: limits.roe! }] : []),
+          ],
+        },
+      },
+      {
+        type: 'scatter',
+        data: shown.map((c) => ({ ...point(c), label: { show: named.has(c.symbol) } })),
+        symbolSize: 10,
+        z: 3,
+        itemStyle: { color: t.series[0], opacity: 1, borderColor: t.surface, borderWidth: 1.5 },
+        label: { position: 'right', color: t.text, fontSize: 12, fontFamily: t.mono, formatter: (p: { data: { c: ScreenCompany } }) => p.data.c.name },
+        labelLayout: { hideOverlap: true },
       },
     ],
   }

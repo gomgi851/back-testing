@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { fetchKrScreen, screenStuck, type KrMarket, type KrScreen, type ScreenCompany } from '../api'
-import { Panel } from '../components/Panel'
+import { screenMapOption } from '../charts'
+import EChart from '../components/EChart'
+import { Panel, Seg } from '../components/Panel'
 import { moneyShort, pct, pct2 } from '../format'
 import { navigate, onNavigate, pageOf, sendToBacktest } from '../router'
+import { theme } from '../theme'
 
 const PAGE = 50
 const STORE = 'backtest.screen.v1'
@@ -22,8 +25,8 @@ const COLS: [SortKey, string, boolean][] = [
 
 type Risk = 'all' | 'clean' | 'flagged'
 /** Limits are kept as typed, in the unit shown; an empty one does not filter. */
-type Settings = { m: 'all' | KrMarket; pbr: string; roe: string; ry: string; risk: Risk; sort: SortKey }
-const DEFAULTS: Settings = { m: 'all', pbr: '1', roe: '8', ry: '3', risk: 'all', sort: 'return_yield' }
+type Settings = { m: 'all' | KrMarket; pbr: string; roe: string; ry: string; risk: Risk; sort: SortKey; view: 'list' | 'map' }
+const DEFAULTS: Settings = { m: 'all', pbr: '1', roe: '8', ry: '3', risk: 'all', sort: 'return_yield', view: 'list' }
 
 function clean(s: Partial<Record<keyof Settings, unknown>>): Settings {
   const limit = (k: 'pbr' | 'roe' | 'ry') => {
@@ -38,6 +41,7 @@ function clean(s: Partial<Record<keyof Settings, unknown>>): Settings {
     ry: limit('ry'),
     risk: one(s.risk, ['all', 'clean', 'flagged'] as const, DEFAULTS.risk),
     sort: one(s.sort, COLS.map(([k]) => k), DEFAULTS.sort),
+    view: one(s.view, ['list', 'map'] as const, DEFAULTS.view),
   }
 }
 
@@ -148,6 +152,14 @@ export default function ScreenPage({ active }: { active: boolean }) {
     })
   }, [ready, query, cfg])
 
+  const map = useMemo(() => {
+    if (!ready || cfg.view !== 'map') return null
+    const limit = (v: string, unit: number) => (v.trim() === '' || query.trim() ? null : Number(v) * unit)
+    const market = ready.companies.filter((c) => cfg.m === 'all' || c.market === cfg.m)
+    return screenMapOption(market, rows, { pbr: limit(cfg.pbr, 1), roe: limit(cfg.roe, 0.01) }, theme)
+  }, [ready, rows, cfg, query])
+  const unplaced = map ? rows.filter((c) => c.pbr == null || c.roe == null).length : 0
+
   const limits: ['pbr' | 'roe' | 'ry', string, string, string][] = [
     ['pbr', 'PBR', '배 이하', '0.1'],
     ['roe', '3년 ROE', '% 이상', '1'],
@@ -216,8 +228,10 @@ export default function ScreenPage({ active }: { active: boolean }) {
           aside={
             <span className="rank-tools">
               <span className="panel-aside">
+                {unplaced > 0 && `PBR·ROE 없는 ${unplaced}곳 빠짐, `}
                 {ready.refreshing ? '갱신 중, ' : ''}전체 {ready.coverage.universe.toLocaleString()}곳
               </span>
+              <Seg label="보기" value={cfg.view} onChange={(view) => set({ view })} options={[['list', '목록'], ['map', '분포']]} />
               <button type="button" className="ghost-btn sm" disabled={!rows.length} onClick={() => downloadCsv(rows)}>
                 CSV
               </button>
@@ -236,9 +250,17 @@ export default function ScreenPage({ active }: { active: boolean }) {
               </button>
             </span>
           }
-          note={`${ready.priced_at ? `주가는 ${new Date(ready.priced_at * 1000).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric' })}에 받은 값이에요. ` : ''}코스피 상위 500·코스닥 상위 300 중 시가총액 5,000억 원 이상 기업이 대상이에요. PBR과 PER은 현재 주가를 최근 4개 분기 기준 주당 순자산과 순이익으로 나눈 값, 3년 ROE는 회사마다 공시가 끝난 최근 3개 사업연도(12월 결산은 ${ready.years[0]}~${ready.years[2]}년) 평균이에요. 환원수익률은 같은 3년 동안 해마다 자사주를 사고 배당한 금액의 평균 ÷ 현재 시가총액(우선주 포함), 환원율은 3년 환원액 ÷ 3년 순이익이에요. 과거에 돌려준 금액이라 앞으로의 수익률이 아니고, 사들인 자사주가 모두 소각된 것도 아니에요. PBR이 낮은 데에는 이익 감소나 자산 부실 같은 이유가 있을 수 있어요. 구조는 14개 그룹의 상장사만 모두 점검하고, 나머지는 유동주식 비율만 봐요. 확인할 점이 없다는 것이 안전하다는 뜻은 아니에요. 적자이거나 자료가 없으면(배당 자료가 없는 일부 리츠 포함) –로 두고, 조건을 건 항목이 –인 회사는 결과에서 빼요.`}
+          note={`${ready.priced_at ? `주가는 ${new Date(ready.priced_at * 1000).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric' })}에 받은 값이에요. ` : ''}코스피 상위 500·코스닥 상위 300 중 시가총액 5,000억 원 이상 기업이 대상이에요. PBR과 PER은 현재 주가를 최근 4개 분기 기준 주당 순자산과 순이익으로 나눈 값, 3년 ROE는 회사마다 공시가 끝난 최근 3개 사업연도(12월 결산은 ${ready.years[0]}~${ready.years[2]}년) 평균이에요. 환원수익률은 같은 3년 동안 해마다 자사주를 사고 배당한 금액의 평균 ÷ 현재 시가총액(우선주 포함), 환원율은 3년 환원액 ÷ 3년 순이익이에요. 과거에 돌려준 금액이라 앞으로의 수익률이 아니고, 사들인 자사주가 모두 소각된 것도 아니에요. PBR이 낮은 데에는 이익 감소나 자산 부실 같은 이유가 있을 수 있어요. 구조는 14개 그룹의 상장사만 모두 점검하고, 나머지는 유동주식 비율만 봐요. 확인할 점이 없다는 것이 안전하다는 뜻은 아니에요. 적자이거나 자료가 없으면(배당 자료가 없는 일부 리츠 포함) –로 두고, 조건을 건 항목이 –인 회사는 결과에서 빼요. 분포에서 PBR 0.15~20배, ROE -30~40%를 벗어난 회사는 가장자리에 놓고, 이름은 목록 순서로 앞선 15곳까지 붙여요.`}
         >
-          <div className="table-wrap">
+          {map && (
+            <EChart
+              option={map}
+              height={600}
+              ariaLabel={`PBR과 3년 ROE 분포, 조건에 맞는 ${rows.length}곳 강조`}
+              onPick={(symbol) => navigate('/stock', `?s=${symbol}`)}
+            />
+          )}
+          <div className="table-wrap" hidden={!!map && rows.length > 0}>
             <table className="tbl clickable screen-tbl">
               <thead>
                 <tr>
@@ -275,7 +297,7 @@ export default function ScreenPage({ active }: { active: boolean }) {
               </tbody>
             </table>
           </div>
-          {rows.length > limit && (
+          {!map && rows.length > limit && (
             <button type="button" className="more-btn" onClick={() => setLimit((l) => l + PAGE * 2)}>
               더 보기 ({(rows.length - limit).toLocaleString()}곳 남음)
             </button>
