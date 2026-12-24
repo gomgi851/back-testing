@@ -288,6 +288,7 @@ export type KrCompany = {
   quarterly_years: number
   quarterly_bonus: number
   prev_rank: number | null
+  listed: string | null // day it was listed, if after the first year of the period
 }
 
 export type KrRanking =

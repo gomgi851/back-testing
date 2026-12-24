@@ -168,7 +168,11 @@ def kr_returns_ranking(
     st = kr_returns.status(first, end, ms)
     if not st["ready"]:
         return {"status": "loading", **st}
-    out = kr_returns.rank_with_change(kr_returns.load(first, end, ms), start, end, ms)
+    data = kr_returns.load(first, end, ms)
+    out = kr_returns.rank_with_change(data, start, end, ms)
+    days = kr_screen.listing_days([c["code"] for c in out["companies"]])
+    for c in out["companies"]:
+        c["listed"] = kr_returns.listed_within(days.get(c["code"]), start, c["yearly"], data["payments"].get(c["code"]) or {})
     return {"status": "ready", "refreshing": st.get("refreshing", False), **out}
 
 

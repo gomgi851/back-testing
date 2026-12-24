@@ -322,6 +322,7 @@ export default function RankingPage({ active, t }: { active: boolean; t: ChartTh
                             {c.name}
                             <small>
                               {c.code} · {MARKET_LABEL[c.market]}
+                              {c.listed && ` · ${c.listed.slice(0, 4)}년 상장`}
                             </small>
                           </span>
                         </th>
@@ -464,9 +465,9 @@ function CompanyDetail({
   const option = useMemo(() => krYearlyOption(c.yearly, metricEnd, t), [c.yearly, metricEnd, t])
 
   const parts: [string, string, string][] = [
-    ['평균 환원수익률', pct2(c.avg_tsy), '연평균'],
+    ['평균 환원수익률', pct2(c.avg_tsy), c.listed ? `상장 전 포함 ${c.metric_years}년 평균` : '연평균'],
     ['지속성', `${(c.persistence * 100).toFixed(0)}점`, `배당 ${c.dividend_years}/${c.metric_years}년 · 자사주 ${c.buyback_years}/${c.metric_years}년`],
-    ['환원 성장', `${c.cagr_score.toFixed(2)}`, `연 ${pct(c.cagr, true)}`],
+    ['환원 성장', `${c.cagr_score.toFixed(2)}`, c.yearly[0]?.total ? `연 ${pct(c.cagr, true)}` : '첫해 환원 없음'],
     ['재무건전성', c.health.toFixed(2), '최대 1.2'],
     ['자사주 승수', `×${c.buyback_multiplier.toFixed(2)}`, `자사주 비중 ${pct(c.buyback_share)}`],
     ['분기배당 가점', `×${c.quarterly_bonus.toFixed(2)}`, `연 4회 지급 ${c.quarterly_years}년`],
@@ -614,12 +615,12 @@ const toAsset = (c: KrCompany) => ({ symbol: c.symbol, name: c.name, tag: MARKET
 
 function downloadCsv(rows: KrCompany[], start: number, end: number) {
   const head = ['순위', '1년 전 순위', '회사', '종목코드', '시장', '주주환원스코어', '평균 환원수익률(%)', '총 환원(원)', '자사주 매입(원)', '배당(원)',
-    '자사주 비중(%)', '매입 공시(건)', '직접', '신탁', '시가총액(원)', '지속성', '환원 성장 점수', '재무건전성', '분기배당 가점']
+    '자사주 비중(%)', '매입 공시(건)', '직접', '신탁', '시가총액(원)', '지속성', '환원 성장 점수', '재무건전성', '분기배당 가점', '상장일(시작 연도 뒤 상장한 회사)']
   const num = (v: number, d = 2) => (Number.isFinite(v) ? v.toFixed(d) : '')
   const lines = rows.map((c) =>
     [c.rank, c.prev_rank ?? '', c.name, c.code, MARKET_LABEL[c.market], num(c.score * 100, 1), num(c.avg_tsy * 100), Math.round(c.total),
       Math.round(c.buyback), Math.round(c.dividend), num(c.buyback_share * 100, 1), c.buyback_count, c.direct_count,
-      c.trust_count, Math.round(c.market_cap), num(c.persistence), num(c.cagr_score), num(c.health), num(c.quarterly_bonus)]
+      c.trust_count, Math.round(c.market_cap), num(c.persistence), num(c.cagr_score), num(c.health), num(c.quarterly_bonus), c.listed ?? '']
       .map((v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v)))
       .join(','),
   )

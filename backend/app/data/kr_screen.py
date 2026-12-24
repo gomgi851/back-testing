@@ -132,7 +132,7 @@ def _collect_listed() -> None:
     db.kv_set(LISTED_KEY, json.dumps({"t": time.time(), "data": symbols.fetch_listing_dates()}))
 
 
-def _listed(codes: list[str]) -> dict[str, str]:
+def listing_days(codes: list[str]) -> dict[str, str]:
     """{code: listing day}, empty until it has been read once. Read again sooner when one of ``codes`` is new."""
     box = json.loads(db.kv_get(LISTED_KEY) or "{}")
     data = box.get("data") or {}
@@ -215,7 +215,7 @@ def _build(today: date, repricing: bool) -> tuple[dict, bool]:
     old = sorted((c for c in codes if c in owners and now - owners[c]["t"] > OWN_AGE and now > _tried.get(c, 0.0)), key=lambda c: owners[c]["t"])[:60]
     if missing or old:
         refresh.background("owners", lambda: _collect_owners(missing + old))
-    listed = _listed(codes)
+    listed = listing_days(codes)
     asking = bool(missing) and not refresh.failing("owners") or not listed and not refresh.failing("listed")
     structures: dict[str, dict | None] = {}
     for g in {groups.GROUP_OF[c] for c in codes if c in groups.GROUP_OF}:

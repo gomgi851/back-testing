@@ -145,7 +145,7 @@ def _market(monkeypatch, fin, refreshing=False):
     monkeypatch.setattr(S.kr_finance.collector, "start", lambda codes: None)
     monkeypatch.setattr(S.kr_finance, "cached", lambda codes: fin)
     monkeypatch.setattr(S.refresh, "background", lambda key, fn: True)
-    monkeypatch.setattr(S, "_listed", lambda codes: {"000009": "2000-01-04"})
+    monkeypatch.setattr(S, "listing_days", lambda codes: {"000009": "2000-01-04"})
 
 
 def test_screen_says_when_prices_are_being_renewed_or_figures_never_came(monkeypatch):

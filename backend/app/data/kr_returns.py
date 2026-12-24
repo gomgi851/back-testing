@@ -627,6 +627,18 @@ def company_events(data: dict, code: str) -> dict:
     return {"treasury": treasury, "dividends": dividends}
 
 
+def listed_within(day: str | None, start: int, yearly: list[dict], payments: dict) -> str | None:
+    """``day`` if the company was first listed after the year ``start``: its earlier years count as years
+    without returns. KIND dates a move between markets like a listing; one that bought shares or paid
+    before that day only moved. The dividend for the year before may still go to the new shareholders. Pure
+    function."""
+    if not day or int(day[:4]) <= start:
+        return None
+    year = int(day[:4])
+    before = any(r["buyback"] > 0 and r["year"] < year or r["dividend"] > 0 and r["year"] < year - 1 for r in yearly)
+    return None if before or any(n and int(y) < year for y, n in payments.items()) else day
+
+
 def rank_with_change(data: dict, start: int, end: int, markets: list[str], today: date | None = None) -> dict:
     """``rank`` plus each company's rank one year earlier (same window shifted back a year,
     as it would have looked then; market caps are today's for both)."""

@@ -239,3 +239,17 @@ def test_rank_history_shifts_window_back():
     h = KR.rank_history(data, "222220", 2021, 2025, ["kospi"], shifts=3, today=date(2025, 6, 1))
     assert [(x["start"], x["end"], x["metric_end"]) for x in h] == [(2019, 2023, 2022), (2020, 2024, 2023), (2021, 2025, 2024)]
     assert [x["rank"] for x in h] == [2, 1, 1] and all(x["count"] == 2 for x in h)
+
+
+def test_listed_within_the_period():
+    from app.data.kr_returns import listed_within
+
+    def y(**paid):
+        return [{"year": int(k[1:]), "buyback": b, "dividend": d} for k, (b, d) in paid.items()]
+    assert listed_within("2024-02-27", 2021, y(y2024=(5, 0), y2025=(0, 9)), {}) == "2024-02-27"
+    assert listed_within("2025-02-05", 2021, y(y2024=(0, 9), y2025=(0, 9)), {"2025": 1}) == "2025-02-05"  # paid for 2024 after the listing
+    assert listed_within("2021-02-05", 2021, y(y2024=(0, 9)), {}) is listed_within(None, 2021, [], {}) is None
+    # moved from KOSDAQ
+    assert listed_within("2024-01-02", 2021, y(y2021=(0, 9)), {}) is None
+    assert listed_within("2024-01-02", 2021, y(y2023=(5, 0)), {}) is None
+    assert listed_within("2024-01-02", 2023, y(y2024=(0, 9)), {"2019": 1, "2024": 1}) is None
