@@ -2239,3 +2239,87 @@ input[type='checkbox'] {
     margin-left: 0;
   }
 }
+
+.rolling-wrap {
+  container: rolling / inline-size;
+}
+.rolling small {
+  display: none;
+}
+.rolling thead th {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container rolling (700px < width <= 900px) {
+  .tbl.rolling.many tr > * {
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+}
+@container rolling (max-width: 700px) {
+  .tbl.rolling,
+  .rolling tbody {
+    display: block;
+  }
+  .rolling thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
+  }
+  .rolling tbody tr {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px 6px;
+    padding: 14px 0;
+  }
+  .rolling tbody tr + tr {
+    border-top: 1px solid var(--line);
+  }
+  .table-wrap > .tbl.rolling > tbody > tr > :first-child {
+    position: static;
+  }
+  .table-wrap .tbl.rolling tbody tr > * {
+    border: 0;
+    padding: 0;
+    min-width: 0;
+  }
+  .rolling .loss {
+    grid-column: 2 / 6;
+    text-align: center;
+  }
+  .rolling .cases {
+    grid-area: 1 / 6;
+    font-size: 13px;
+    align-self: center;
+  }
+  .rolling small {
+    display: block;
+    font-size: 13px;
+    font-weight: 400;
+    margin-bottom: 3px;
+  }
+  .rolling .loss small {
+    display: inline;
+    margin-right: 6px;
+  }
+  .rolling .annual {
+    grid-column: span 2;
+  }
+  .rolling .annual:nth-child(3),
+  .rolling .comparison:nth-child(even) {
+    text-align: left;
+  }
+  .rolling .annual.em {
+    text-align: center;
+  }
+  .rolling .comparison {
+    grid-column: span 3;
+    font-size: 14px;
+  }
+  .rolling .comparison small {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

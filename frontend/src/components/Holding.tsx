@@ -31,6 +31,19 @@ export default function HoldingTab({ r, t }: { r: BacktestResult; t: ChartTheme 
 
   if (!chart) return <p className="muted center pad">보유 기간을 비교하려면 2년 넘는 기간이 필요해요.</p>
 
+  const results = lengths.map((y) => {
+    const c = s.rolling[y].cagr
+    const x = summarize(c)
+    return {
+      years: y,
+      count: c.length,
+      loss: share(x.loss, c.length),
+      returns: [x.worst, x.median, x.best],
+      wins: others.map((o) => share(c.filter((v, i) => v > o.rolling[y].cagr[i]).length, c.length)),
+    }
+  })
+  const labels = ['최악 (연)', '중간 (연)', '최고 (연)']
+
   return (
     <>
       <Panel
@@ -38,41 +51,33 @@ export default function HoldingTab({ r, t }: { r: BacktestResult; t: ChartTheme 
         aside={<SeriesSelect series={r.series} value={s.key} onChange={setKey} />}
         note="매달 말에 사서 정해진 기간만큼 들고 있었을 때의 연평균 수익률을 모두 모은 값이에요. 적립금은 빼고 계산해요. 기간이 서로 겹쳐서, 긴 보유 기간은 실제로 독립된 사례가 몇 개 안 돼요. 코스피와 S&P 500은 배당이 빠진 가격지수라 실제보다 낮게 나와요."
       >
-        <div className="table-wrap">
-          <table className="tbl tight">
-            <thead>
-              <tr>
-                <th scope="col">보유</th>
-                <th scope="col">손실 난 비율</th>
-                <th scope="col">최악 (연)</th>
-                <th scope="col">중간 (연)</th>
-                <th scope="col">최고 (연)</th>
-                {others.map((o) => (
-                  <th scope="col" key={o.key}>
-                    {o.name} 이긴 비율
-                  </th>
+        <div className="table-wrap rolling-wrap">
+          <table className={`tbl tight rolling${others.length >= 4 ? ' many' : ''}`} role="table" aria-label="보유 기간별 결과">
+            <thead role="rowgroup">
+              <tr role="row">
+                {['보유', '손실 난 비율', ...labels, ...others.map((o) => o.name + ' 이긴 비율'), '사례'].map((label, i) => (
+                  <th scope="col" role="columnheader" key={i}>{label}</th>
                 ))}
-                <th scope="col">사례</th>
               </tr>
             </thead>
-            <tbody>
-              {lengths.map((y) => {
-                const c = s.rolling[y].cagr
-                const x = summarize(c)
-                return (
-                  <tr key={y}>
-                    <th scope="row">{y}년</th>
-                    <td className="em">{share(x.loss, c.length)}</td>
-                    <td className={x.worst < 0 ? 'down' : ''}>{pct(x.worst, true)}</td>
-                    <td className={x.median < 0 ? 'down em' : 'em'}>{pct(x.median, true)}</td>
-                    <td className={x.best < 0 ? 'down' : ''}>{pct(x.best, true)}</td>
-                    {others.map((o) => (
-                      <td key={o.key}>{share(c.filter((v, i) => v > o.rolling[y].cagr[i]).length, c.length)}</td>
-                    ))}
-                    <td className="muted">{c.length}번</td>
-                  </tr>
-                )
-              })}
+            <tbody role="rowgroup">
+              {results.map((row) => (
+                <tr role="row" key={row.years}>
+                  <th role="rowheader" scope="row">{row.years}년</th>
+                  <td role="cell" className="em loss"><small aria-hidden="true">손실 난 비율</small>{row.loss}</td>
+                  {row.returns.map((v, i) => (
+                    <td role="cell" key={labels[i]} className={`annual ${v < 0 ? 'down' : ''} ${i === 1 ? 'em' : ''}`}>
+                      <small aria-hidden="true">{labels[i]}</small>{pct(v, true)}
+                    </td>
+                  ))}
+                  {others.map((o, i) => (
+                    <td role="cell" key={o.key} className="comparison">
+                      <small aria-hidden="true">{o.name} 이긴 비율</small>{row.wins[i]}
+                    </td>
+                  ))}
+                  <td role="cell" className="muted cases">{row.count}번</td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
