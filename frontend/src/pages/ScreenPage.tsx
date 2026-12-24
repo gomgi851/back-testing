@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { fetchKrScreen, screenStuck, type KrMarket, type KrScreen, type ScreenCompany } from '../api'
 import { screenMapOption } from '../charts'
 import EChart from '../components/EChart'
+import { heldText } from '../components/OwnShares'
 import { Panel, Seg } from '../components/Panel'
 import { moneyShort, pct, pct2 } from '../format'
 import { navigate, onNavigate, pageOf, sendToBacktest } from '../router'
@@ -11,13 +12,14 @@ const PAGE = 50
 const STORE = 'backtest.screen.v1'
 const MARKET_LABEL: Record<KrMarket, string> = { kospi: '코스피', kosdaq: '코스닥' }
 
-type SortKey = 'pbr' | 'roe' | 'return_yield' | 'payout' | 'per' | 'debt_ratio' | 'market_cap'
+type SortKey = 'pbr' | 'roe' | 'return_yield' | 'payout' | 'own' | 'per' | 'debt_ratio' | 'market_cap'
 /** Label and whether the smallest value is the interesting one, so that it comes first. */
 const COLS: [SortKey, string, boolean][] = [
   ['pbr', 'PBR', true],
   ['roe', '3년 ROE', false],
   ['return_yield', '환원수익률', false],
   ['payout', '환원율', false],
+  ['own', '결정 없는 자사주', false],
   ['per', 'PER', true],
   ['debt_ratio', '부채비율', true],
   ['market_cap', '시가총액', false],
@@ -25,11 +27,11 @@ const COLS: [SortKey, string, boolean][] = [
 
 type Risk = 'all' | 'clean' | 'flagged'
 /** Limits are kept as typed, in the unit shown; an empty one does not filter. */
-type Settings = { m: 'all' | KrMarket; pbr: string; roe: string; ry: string; risk: Risk; sort: SortKey; view: 'list' | 'map' }
-const DEFAULTS: Settings = { m: 'all', pbr: '1', roe: '8', ry: '3', risk: 'all', sort: 'return_yield', view: 'list' }
+type Settings = { m: 'all' | KrMarket; pbr: string; roe: string; ry: string; own: string; risk: Risk; sort: SortKey; view: 'list' | 'map' }
+const DEFAULTS: Settings = { m: 'all', pbr: '1', roe: '8', ry: '3', own: '', risk: 'all', sort: 'return_yield', view: 'list' }
 
 function clean(s: Partial<Record<keyof Settings, unknown>>): Settings {
-  const limit = (k: 'pbr' | 'roe' | 'ry') => {
+  const limit = (k: 'pbr' | 'roe' | 'ry' | 'own') => {
     const v = s[k]
     return typeof v === 'string' && v.length < 8 && (v === '' || Number.isFinite(Number(v))) ? v : DEFAULTS[k]
   }
@@ -39,6 +41,7 @@ function clean(s: Partial<Record<keyof Settings, unknown>>): Settings {
     pbr: limit('pbr'),
     roe: limit('roe'),
     ry: limit('ry'),
+    own: limit('own'),
     risk: one(s.risk, ['all', 'clean', 'flagged'] as const, DEFAULTS.risk),
     sort: one(s.sort, COLS.map(([k]) => k), DEFAULTS.sort),
     view: one(s.view, ['list', 'map'] as const, DEFAULTS.view),
@@ -62,13 +65,14 @@ function load(): Settings {
 
 /** Unknown figures never pass a limit. */
 function passes(c: ScreenCompany, s: Settings): boolean {
-  const within = (v: number | null, limit: string, unit: number, max = false) =>
-    limit.trim() === '' || (v != null && (max ? v <= Number(limit) * unit : v >= Number(limit) * unit))
+  const within = (v: number | null, limit: string, per: number, max = false) =>
+    limit.trim() === '' || (v != null && (max ? v <= Number(limit) / per : v >= Number(limit) / per))
   return (
     (s.m === 'all' || c.market === s.m) &&
     within(c.pbr, s.pbr, 1, true) &&
-    within(c.roe, s.roe, 0.01) &&
-    within(c.return_yield, s.ry, 0.01) &&
+    within(c.roe, s.roe, 100) &&
+    within(c.return_yield, s.ry, 100) &&
+    within(c.own, s.own, 100) &&
     (s.risk === 'all' || (c.risk.scope !== 'pending' && c.risk.warnings.length > 0 === (s.risk === 'flagged')))
   )
 }
@@ -160,16 +164,18 @@ export default function ScreenPage({ active }: { active: boolean }) {
   }, [ready, rows, cfg, query])
   const unplaced = map ? rows.filter((c) => c.pbr == null || c.roe == null).length : 0
 
-  const limits: ['pbr' | 'roe' | 'ry', string, string, string][] = [
+  const limits: ['pbr' | 'roe' | 'ry' | 'own', string, string, string][] = [
     ['pbr', 'PBR', '배 이하', '0.1'],
     ['roe', '3년 ROE', '% 이상', '1'],
     ['ry', '환원수익률', '% 이상', '0.5'],
+    ['own', '결정 없는 자사주', '% 이상', '1'],
   ]
 
   return (
     <div className="page">
-      <header className="page-head">
+      <header className="page-head screen-head">
         <h1>종목 찾기</h1>
+        <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="회사 검색" aria-label="회사 검색" />
       </header>
 
       <div className="rank-controls screen-controls">
@@ -199,10 +205,6 @@ export default function ScreenPage({ active }: { active: boolean }) {
             <option value="clean">구조 문제 제외</option>
             <option value="flagged">구조 문제만</option>
           </select>
-        </label>
-        <label className="field grow">
-          <span className="field-label">검색</span>
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="회사 검색" />
         </label>
       </div>
 
@@ -250,7 +252,7 @@ export default function ScreenPage({ active }: { active: boolean }) {
               </button>
             </span>
           }
-          note={`${ready.priced_at ? `주가는 ${new Date(ready.priced_at * 1000).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric' })}에 받은 값이에요. ` : ''}코스피 상위 500·코스닥 상위 300 중 시가총액 5,000억 원 이상 기업이 대상이에요. PBR과 PER은 현재 주가를 최근 4개 분기 기준 주당 순자산과 순이익으로 나눈 값, 3년 ROE는 회사마다 공시가 끝난 최근 3개 사업연도(12월 결산은 ${ready.years[0]}~${ready.years[2]}년) 평균이에요. 환원수익률은 같은 3년 동안 해마다 자사주를 사고 배당한 금액의 평균 ÷ 현재 시가총액(우선주 포함), 환원율은 3년 환원액 ÷ 3년 순이익이에요. 이 기간에 새로 상장한 회사는 상장한 뒤의 사업연도만으로 계산하고, 상장한 해가 반년이 안 되고 환원도 없으면 그 해를 빼요. 과거에 돌려준 금액이라 앞으로의 수익률이 아니고, 사들인 자사주가 모두 소각된 것도 아니에요. PBR이 낮은 데에는 이익 감소나 자산 부실 같은 이유가 있을 수 있어요. 구조는 14개 그룹의 상장사만 모두 점검하고, 나머지는 유동주식 비율만 봐요. 확인할 점이 없다는 것이 안전하다는 뜻은 아니에요. 적자이거나 자료가 없으면(배당 자료가 없는 일부 리츠 포함) –로 두고, 조건을 건 항목이 –인 회사는 결과에서 빼요. 분포에서 PBR 0.15~20배, ROE -30~40%를 벗어난 회사는 가장자리에 놓고, 이름은 목록 순서로 앞선 15곳까지 붙여요.`}
+          note={`${ready.priced_at ? `주가는 ${new Date(ready.priced_at * 1000).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric' })}에 받은 값이에요. ` : ''}코스피 상위 500·코스닥 상위 300 중 시가총액 5,000억 원 이상 기업이 대상이에요. PBR과 PER은 현재 주가를 최근 4개 분기 기준 주당 순자산과 순이익으로 나눈 값, 3년 ROE는 회사마다 공시가 끝난 최근 3개 사업연도(12월 결산은 ${ready.years[0]}~${ready.years[2]}년) 평균이에요. 환원수익률은 같은 3년 동안 해마다 자사주를 사고 배당한 금액의 평균 ÷ 현재 시가총액(우선주 포함), 환원율은 3년 환원액 ÷ 3년 순이익이에요. 이 기간에 새로 상장한 회사는 상장한 뒤의 사업연도만으로 계산하고, 상장한 해가 반년이 안 되고 환원도 없으면 그 해를 빼요. 과거에 돌려준 금액이라 앞으로의 수익률이 아니고, 사들인 자사주가 모두 소각된 것도 아니에요. PBR이 낮은 데에는 이익 감소나 자산 부실 같은 이유가 있을 수 있어요. 결정 없는 자사주는 회사가 가진 자기 보통주 가운데 소각 공시를 찾지 못한 물량 ÷ 발행한 보통주예요. 보유량을 상한만 알거나 공시와 맞지 않는 회사는 –로 둬요. 구조는 14개 그룹의 상장사만 모두 점검하고, 나머지는 유동주식 비율만 봐요. 확인할 점이 없다는 것이 안전하다는 뜻은 아니에요. 적자이거나 자료가 없으면(배당 자료가 없는 일부 리츠 포함) –로 두고, 조건을 건 항목이 –인 회사는 결과에서 빼요. 분포에서 PBR 0.15~20배, ROE -30~40%를 벗어난 회사는 가장자리에 놓고, 이름은 목록 순서로 앞선 15곳까지 붙여요.`}
         >
           {map && (
             <EChart
@@ -335,6 +337,10 @@ function Row({ c, collecting }: { c: ScreenCompany; collecting: boolean }) {
         <span className={c.payout != null && c.payout > 1 ? 'flag-warn' : ''}>{pct(c.payout)}</span>
         {c.return_years != null && <small className="screen-sub">{c.return_span}년 중 {c.return_years}번</small>}
       </td>
+      <td>
+        {pct2(c.own)}
+        <OwnNote c={c} />
+      </td>
       <td>{times(c.per, 1)}</td>
       <td>{c.debt_ratio == null ? '–' : `${Math.round(c.debt_ratio * 100).toLocaleString()}%`}</td>
       <td>{moneyShort(c.market_cap, 'KRW')}</td>
@@ -353,12 +359,19 @@ function Row({ c, collecting }: { c: ScreenCompany; collecting: boolean }) {
   )
 }
 
+/** What the figure leaves out: shares held but already to be cancelled, or why there is none. */
+function OwnNote({ c }: { c: ScreenCompany }) {
+  const held = c.own_ratio != null || c.own_under != null
+  const text = c.own_checking ? '확인 중' : c.own_ratio === 0 ? '보유 없음' : !held ? '자료 없음' : c.own !== c.own_ratio || c.own == null ? `보유 ${heldText({ ratio: c.own_ratio, under: c.own_under })}` : null
+  return text && <small className="screen-sub">{text}</small>
+}
+
 function downloadCsv(rows: ScreenCompany[]) {
   const n = (v: number | null, k = 1, d = 2) => (v == null ? '' : (v * k).toFixed(d))
-  const head = ['종목코드', '회사', '시장', 'PBR', '3년 ROE(%)', '최근 ROE(%)', '환원수익률(%)', '환원율(%)', '환원 계산 기간(년)', '자사주 비중(%)', 'PER', '부채비율(%)', '시가총액(원)', '구조에서 확인할 점']
+  const head = ['종목코드', '회사', '시장', 'PBR', '3년 ROE(%)', '최근 ROE(%)', '환원수익률(%)', '환원율(%)', '환원 계산 기간(년)', '자사주 비중(%)', '보유 자사주(%)', '소각 결정 없는 자사주(%)', 'PER', '부채비율(%)', '시가총액(원)', '구조에서 확인할 점']
   const lines = rows.map((c) => [
     `="${c.code}"`, c.name, MARKET_LABEL[c.market], n(c.pbr), n(c.roe, 100), n(c.roe_recent, 100), n(c.return_yield, 100), n(c.payout, 100, 1),
-    n(c.return_span || null, 1, 0), n(c.buyback_share, 100, 1), n(c.per), n(c.debt_ratio, 100, 1), c.market_cap.toFixed(0), c.risk.scope === 'pending' ? '미점검' : c.risk.warnings.map((w) => w.title).join(' / '),
+    n(c.return_span || null, 1, 0), n(c.buyback_share, 100, 1), n(c.own_ratio, 100), n(c.own, 100), n(c.per), n(c.debt_ratio, 100, 1), c.market_cap.toFixed(0), c.risk.scope === 'pending' ? '미점검' : c.risk.warnings.map((w) => w.title).join(' / '),
   ])
   const csv = [head, ...lines].map((r) => r.map((x) => `"${String(x).replaceAll('"', '""')}"`).join(',')).join('\r\n')
   const a = document.createElement('a')

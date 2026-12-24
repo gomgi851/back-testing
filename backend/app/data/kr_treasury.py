@@ -35,7 +35,7 @@ SETTLING = 30  # days after a cancellation in which the holding may still be the
 
 
 def _count(text: str) -> float:
-    if not re.fullmatch(r"[\d,]*\d(\.\d+)?", text):
+    if not re.fullmatch(r"(\d+|\d{1,3}(,\d{3})+)(\.\d+)?", text):
         raise ValueError(f"not a number: {text!r}")  # must not pass for "holds none"
     return float(text.replace(",", ""))
 
@@ -102,8 +102,9 @@ def position(own: dict, events: list[dict], known: bool, today: date) -> dict:
     since = (today - timedelta(days=550)).isoformat()
     settling = (today - timedelta(days=SETTLING)).isoformat()
     decided, planned, checking = 0.0, None, not known
-    gone: list[tuple[str, float]] = []  # (day, shares) of the cancellations seen in the shares issued
-    for e in sorted((e for e in events if e["shares"]), key=lambda e: e["planned"] or e["day"]):
+    gone: list[tuple[str, float, float]] = []  # (day, shares, shares issued before) of the cancellations seen there
+    left: set[str] = set()  # days of those not seen there
+    for e in sorted((e for e in events if e["shares"]), key=lambda e: (e["planned"] or e["day"], e["day"], e["shares"])):
         due = e["planned"] or e["day"]
         if due < since:
             continue
@@ -112,19 +113,24 @@ def position(own: dict, events: list[dict], known: bool, today: date) -> dict:
             checking |= mine
             continue
         before = e["shares"] / e["ratio"]  # shares issued when it was decided
-        # what went since then, without that of others: one fall must not stand for two cancellations
-        fall = before - issued - sum(n for day, n in gone if day >= e["day"])
+        # what went since then, without that of others: one fall must not stand for two cancellations. The
+        # number in a filing tells whether another one was still to come; its day may be earlier all the same
+        fall = before - issued - sum(n for day, n, base in gone if before > base - n / 2
+                                     and (day >= e["day"] or abs(before - base) < base * 1e-4))
         if fall > e["shares"] / 2:
-            gone.append((due, e["shares"]))
+            gone.append((due, e["shares"], before))
             checking |= mine and due >= settling  # perhaps not gone from the holding yet
-        elif mine:
+            continue
+        left.add(due)
+        if mine:
             decided += e["shares"]
             planned = min(filter(None, (planned, e["planned"])), default=None)
             # long past its day: new shares may hide it. Many new ones: a split, nothing can be compared
             checking |= due < settling or issued > before * 1.05
+    checking |= any(day in left for day, _, _ in gone)  # of two on one day, which one went is a guess
     # far fewer shares than the cancellations explain: shares were merged
-    bases = [(e["day"], e["shares"] / e["ratio"]) for e in events if e["shares"] and e["ratio"] and (e["planned"] or e["day"]) >= since]
-    checking |= any(b - issued - sum(n for day, n in gone if day >= d) > b * 0.3 for d, b in bases)
+    counts = [(e["day"], e["shares"] / e["ratio"]) for e in events if e["shares"] and e["ratio"] and (e["planned"] or e["day"]) >= since]
+    checking |= any(b - issued - sum(n for day, n, _ in gone if day >= d) > b * 0.3 for d, b in counts)
     limit = held if held is not None else own["under"] * issued
     checking |= decided > limit * 1.002
     rest = None if held is None or checking else max(held - decided, 0.0) / issued
@@ -159,12 +165,12 @@ def _overview() -> tuple[dict, bool]:
         refresh.background("own shares", lambda: _collect(sorted(due, key=lambda c: stored.get(c, {}).get("t", 0))))
     failing = refresh.failing("own shares")
     have = [u for u in universe if u["code"] in stored]
-    if len(have) < len(universe) * 0.9:  # a part of the list would pass for the whole
-        return {"status": "loading", "done": len(have), "total": len(universe), "error": "source" if failing else None}, False
+    if not have or len(have) < len(universe) * 0.9:  # a part of the list would pass for the whole
+        return {"status": "loading", "done": len(have), "total": len(universe), "error": "source" if failing or universe and not due else None}, False
     decisions = {c["code"]: c for c in cancelled["companies"]}
     plans = kr_valueup.overview()
     if plans["status"] != "ready":
-        plans = {"companies": [], "refreshing": not plans["error"], "left": 1}
+        plans = {"companies": [], "refreshing": not plans["error"], "left": 1, "none": None}
     unread = {c["code"] for c in plans["companies"] if c["pending"]}
     promised = {c["code"]: c["cancel"]["quote"] for c in plans["companies"] if c["cancel"]}
     companies = []
@@ -177,10 +183,35 @@ def _overview() -> tuple[dict, bool]:
                           "market_cap": u["market_cap"], "shares": own["shares"], "under": own["under"], **p,
                           "value": None if p["undecided"] is None else p["undecided"] * own["issued"] * u["price"],
                           "promise": promised.get(u["code"]),
-                          "promise_known": u["code"] in promised or not (u["code"] in unread or not plans["companies"])})
+                          "promise_known": u["code"] in promised or plans["none"] is not None and u["code"] not in unread})
     busy = bool(due) and not failing or cancelled["refreshing"] or plans["refreshing"]
     return {"status": "ready", "refreshing": busy, "none": len(have) - len(companies),
-            "read_at": min(stored[u["code"]]["t"] for u in have), "companies": companies}, not (busy or due or cancelled["left"] or plans["left"])
+            "read_at": min(stored[u["code"]]["t"] for u in have), "companies": companies, "read": [u["code"] for u in have]}, not (busy or due or cancelled["left"] or plans["left"])
+
+
+def beside(screen: dict) -> dict:
+    """The table of ``kr_screen`` with what each company holds of itself: "own" is the part without a decision
+    to cancel it, 0 when it holds none, None when unknown."""
+    if screen["status"] != "ready":
+        return screen
+    try:
+        out = overview()
+    except Exception as e:  # noqa: BLE001 - the table must not depend on this one column
+        log.warning("own shares beside the screen failed: %s", e)
+        out = {"status": "loading", "error": "source"}
+    ready = out["status"] == "ready"
+    held = {c["code"]: c for c in out["companies"]} if ready else {}
+    read = set(out["read"]) if ready else set()
+
+    def add(c: dict) -> dict:
+        h = held.get(c["code"])
+        if h:
+            return c | {"own": h["undecided"], "own_ratio": h["ratio"], "own_under": h["under"], "own_checking": h["checking"]}
+        none = 0.0 if c["code"] in read else None
+        return c | {"own": none, "own_ratio": none, "own_under": None, "own_checking": False}
+
+    waiting = out["refreshing"] if ready else not out["error"]
+    return screen | {"refreshing": screen["refreshing"] or waiting, "companies": [add(c) for c in screen["companies"]]}
 
 
 def company(code: str) -> dict:

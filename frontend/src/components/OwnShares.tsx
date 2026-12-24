@@ -29,7 +29,7 @@ function Bar({ c }: { c: OwnShares }) {
   )
 }
 
-export function heldText(c: OwnShares): string {
+export function heldText(c: Pick<OwnShares, 'ratio' | 'under'>): string {
   return c.ratio != null ? pct2(c.ratio) : `${pct2(c.under)} 이하`
 }
 

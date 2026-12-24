@@ -69,6 +69,17 @@ def test_one_fall_is_one_cancellation():
     # shares bought for it take their part of the fall
     bought = _e(40.0, 1000.0, planned="2026-10-30", method="장내매수")
     assert T.position(_own(30.0, 960.0), [bought, b], True, TODAY)["decided"] * 960 == pytest.approx(20)
+    # the second was filed after the first one's day, but from the same number of shares: only one has gone
+    x, y = _e(20.0, 1000.0, planned="2026-11-01"), _e(10.0, 1000.0, day="2026-11-02", planned="2026-11-10")
+    assert T.position(_own(60.0, 980.0), [x, y], True, TODAY)["checking"]
+    assert T.position(_own(60.0, 970.0), [x, y], True, TODAY)["undecided"] == 60 / 970
+    # KB: filed before the day of another, but its number of shares is already without that one
+    kb = [_e(14.0, 373.0, day="2026-04-23", planned="2026-05-15"), _e(3.6, 359.0, day="2026-04-23", planned="2026-11-23", method="장내매수"),
+          _e(4.1, 359.0, day="2026-07-23", planned="2026-11-23", method="장내매수")]
+    assert not T.position(_own(5.0, 351.3), kb, True, TODAY)["checking"]
+    # which of two on one day has gone cannot be told, in either order
+    same = [_e(15.0, 1000.0, planned="2026-11-01"), _e(20.0, 1000.0, planned="2026-11-01", method="장내매수")]
+    assert all(T.position(_own(45.0, 980.0), s, True, TODAY)["checking"] for s in (same, same[::-1]))
     # decided long ago, but for a day to come
     assert T.position(_own(50.0), [_e(40.0, 1000.0, day="2025-06-01")], True, TODAY)["decided"] == 0.04
 
@@ -83,8 +94,17 @@ def test_a_new_layout_stops_the_round(monkeypatch):
     with pytest.raises(ValueError):
         T._collect([str(i) for i in range(50)])
     assert len(asked) == 5 and not T._tried
-    with pytest.raises(ValueError):
-        T.parse(_page(("자사주", "N/A", "1.0")))
+    for text in ("N/A", ",0", "1,,0", "1,2"):
+        with pytest.raises(ValueError):
+            T.parse(_page(("자사주", text, "1.0")))
+
+
+def test_the_screen_stands_without_own_shares(monkeypatch):
+    def broken():
+        raise RuntimeError
+    monkeypatch.setattr(T, "overview", broken)
+    out = T.beside({"status": "ready", "refreshing": False, "companies": [{"code": "000000"}]})
+    assert out["companies"][0]["own"] is None and not out["refreshing"]
 
 
 def test_collecting(monkeypatch):
@@ -103,4 +123,8 @@ def test_collecting(monkeypatch):
     out = T.overview()
     assert [(c["code"], c["value"]) for c in out["companies"]] == [("000000", 1000.0), ("000002", 50.0)] and out["none"] == 1
     assert T.company("000001")["company"] is None
+    screen = {"status": "ready", "refreshing": False, "companies": [{"code": c} for c in ("000000", "000001", "9")]}
+    beside = T.beside(screen)
+    assert [(c["own"], c["own_ratio"]) for c in beside["companies"]] == [(0.1, 0.1), (0.0, 0.0), (None, None)]
+    assert "own" not in screen["companies"][0]  # that one is shared
     monkeypatch.setattr(T, "_memo", None)

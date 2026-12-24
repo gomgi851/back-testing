@@ -2683,3 +2683,13 @@ td.groups-issues button:hover {
   margin-left: 10px;
   border-radius: 2px;
 }
+.screen-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.screen-head input {
+  width: min(320px, 100%);
+}

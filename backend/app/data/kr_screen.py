@@ -131,8 +131,14 @@ def _held() -> dict[str, float]:
     """{code: the part of its shares that a company holds itself, or the upper limit}, as far as ``kr_treasury`` has read it."""
     with db.connect() as conn:
         rows = conn.execute("SELECT k, v FROM kv WHERE k >= 'tsy:' AND k < 'tsy;'").fetchall()
-    found = {k[4:]: json.loads(v) for k, v in rows}
-    return {c: b["under"] if b["shares"] is None else b["shares"] / b["issued"] for c, b in found.items()}
+    out = {}
+    for k, v in rows:
+        try:
+            b = json.loads(v)
+            out[k[4:]] = b["under"] if b["shares"] is None else b["shares"] / b["issued"]
+        except (ValueError, KeyError, TypeError, ZeroDivisionError):  # one bad row must not stop the table
+            log.warning("unusable row %s", k)
+    return out
 
 
 def _risk(code: str, owners: dict[str, dict], structures: dict[str, dict | None]) -> dict:

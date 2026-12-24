@@ -568,6 +568,12 @@ export type ScreenCompany = {
   return_years: number | null
   return_span: number | null
   buyback_share: number | null
+  /** shares it holds of itself without a decision to cancel them, as a part of those issued; null: unknown */
+  own: number | null
+  own_ratio: number | null
+  /** upper limit when the holding itself is not shown */
+  own_under: number | null
+  own_checking: boolean
   /** scope: which checks were possible. group: all; float: only the free float */
   risk: { scope: 'group' | 'float' | 'pending'; group: string | null; warnings: { key: string; title: string; value: string }[] }
 }

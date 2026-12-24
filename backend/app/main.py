@@ -179,7 +179,7 @@ def kr_returns_ranking(
 @app.get("/api/kr-screen")
 def get_kr_screen() -> dict:
     """Valuation, returns and structure of every company in the ranking's universe."""
-    return kr_screen.screen()
+    return kr_treasury.beside(kr_screen.screen())
 
 
 @app.get("/api/kr-cancel")
@@ -203,7 +203,7 @@ def get_kr_cancel_company(code: str) -> dict:
 @app.get("/api/kr-treasury")
 def get_kr_treasury() -> dict:
     """Shares companies hold of themselves, less those they have decided to cancel."""
-    return kr_treasury.overview()
+    return {k: v for k, v in kr_treasury.overview().items() if k != "read"}
 
 
 @app.get("/api/kr-treasury/{code}")
