@@ -113,7 +113,7 @@ function Overview({ rows, loading, id, onPick }: { rows: GroupRow[]; loading: bo
     <Panel
       title="그룹 비교"
       aside={loading && rows.length > 0 ? <span className="panel-aside">지분 자료 받는 중… {rows.filter((r) => r.ready).length}/{rows.length}</span> : undefined}
-      note="중복 계산은 그룹 시가총액 중 같은 그룹의 다른 상장사가 들고 있는 몫이에요. 지배 지분은 최대주주와 특수관계인의 합계, 실질 지분은 개인(총수 일가·임원)의 몫을 상장 계열사 지분을 따라 끝까지 계산한 값이고 둘 다 시가총액으로 가중 평균했어요. 비상장사를 거친 지분은 자료가 없어 빠지므로 실질 지분은 실제보다 낮을 수 있어요."
+      note="중복 계산은 그룹 시가총액 중 같은 그룹의 다른 상장사가 들고 있는 몫이에요. 지배 지분은 최대주주와 특수관계인의 합계, 실질 지분은 개인(총수 일가·임원)의 몫을 상장 계열사 지분을 따라 끝까지 계산한 값이고 둘 다 시가총액으로 가중 평균했어요. 비상장사를 거친 지분은 주주가 확인된 곳(HD현대사이트솔루션·한화자산운용·한화임팩트·한화에너지)만 넣어서 실질 지분은 실제보다 낮을 수 있어요."
     >
       <div className="table-wrap">
         <table className="tbl clickable groups-tbl">
@@ -220,7 +220,7 @@ function GroupPanel({ id, active }: { id: string; active: boolean }) {
           균등 백테스트
         </button>
       }
-      note="구조도의 %는 바로 위 주주의 지분이고, 선은 가장 큰 상장 주주(맨 위는 개인)만 이었어요. 개인 지분 합계보다 많이 가진 최대주주가 비상장사나 외부 회사면 테두리만 있는 상자로 넣었고, 그 위 주주는 100% 보유가 확인된 곳만 이었어요. 지분율은 최대주주·특수관계인 신고 기준(보통주)이에요. 리츠와 아주 작은 계열사도 뺐습니다. 상장 지분 가치는 보유 지분율 × 상대 회사 시가총액이며, 지주사의 자체 사업·비상장 자회사·빚·우선주는 넣지 않았어요. 보험사가 가진 지분에는 보험 계약자의 몫도 섞여 있습니다."
+      note="구조도의 %는 바로 위 주주의 지분이고, 선은 가장 큰 상장 주주(맨 위는 개인)만 이었어요. 개인 지분 합계보다 많이 가진 최대주주가 비상장사나 외부 회사면 점선 상자로 넣었고, 그 위 주주는 보도로 확인된 곳만 이었어요. 지분율은 최대주주·특수관계인 신고 기준(보통주)이에요. 리츠와 아주 작은 계열사도 뺐습니다. 상장 지분 가치는 보유 지분율 × 상대 회사 시가총액이며, 지주사의 자체 사업·비상장 자회사·빚·우선주는 넣지 않았어요. 보험사가 가진 지분에는 보험 계약자의 몫도 섞여 있습니다."
     >
       <div className="div-kpis four">
         <Kpi label="상장사 시가총액 합" value={won(g.total_cap)} sub={`그중 ${share(g.double_counted)}는 계열사끼리 가진 몫`} />
@@ -293,7 +293,7 @@ function GroupPanel({ id, active }: { id: string; active: boolean }) {
                       {names[c.parent]} {p1(c.holders.find((h) => h.code === c.parent)?.pct)}
                     </>
                   ) : c.via?.owner ? (
-                    <span title={`${c.via.name}을 통해 보유`}>
+                    <span title={`${c.via.name} 경유`}>
                       {names[c.via.owner]} {p1((c.via.pct * (c.via.owner_pct ?? 0)) / 100)}
                     </span>
                   ) : (

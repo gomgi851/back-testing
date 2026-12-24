@@ -62,7 +62,7 @@ export default function OwnershipChart({ g, selected, onSelect }: { g: GroupDeta
                 tabIndex={0}
                 role="button"
                 aria-pressed={n.id === selected}
-                aria-label={`${n.name} ${sub}`}
+                aria-label={[n.name, n.id === PEOPLE ? '' : n.unlisted ? '비상장·기타' : '상장', sub].filter(Boolean).join(' ')}
                 onClick={() => toggle(n.id)}
                 onKeyDown={(ev) => {
                   if (ev.key !== 'Enter' && ev.key !== ' ') return
@@ -95,6 +95,14 @@ export default function OwnershipChart({ g, selected, onSelect }: { g: GroupDeta
       </div>
       <p className="own-legend">
         <span>
+          <i className="listed" /> 상장
+        </span>
+        {nodes.some((n) => n.unlisted) && (
+          <span>
+            <i className="unlisted" /> 비상장·기타
+          </span>
+        )}
+        <span>
           <i className="owner" /> 주주
         </span>
         <span>
@@ -111,18 +119,29 @@ export default function OwnershipChart({ g, selected, onSelect }: { g: GroupDeta
 }
 
 function layout(g: GroupDetail) {
-  type Item = Pick<GroupDetail['companies'][number], 'code' | 'name' | 'cap' | 'person' | 'parent'> & { via?: { owned: boolean } }
-  const between = new Map<string, Item>() // unlisted owners, sized by what hangs on them
+  type Item = Pick<GroupDetail['companies'][number], 'code' | 'name' | 'cap' | 'person' | 'parent'> & { known?: boolean; unlisted?: boolean }
+  const drawn = g.unlisted ?? []
+  const names = new Set(drawn.map((u) => u.name))
+  const idOf = (name: string) => `via:${name}`
+  const between = new Map<string, Item>(
+    drawn.map((u) => {
+      const parent = !u.owner || u.owner === PEOPLE ? null : names.has(u.owner) ? idOf(u.owner) : u.owner
+      return [idOf(u.name), { code: idOf(u.name), name: u.name, cap: 0, person: u.owner === PEOPLE ? (u.pct ?? 0) : 0, parent, known: u.owner != null, unlisted: true }]
+    }),
+  )
   const edges = [...g.edges]
+  for (const u of drawn) {
+    const item = between.get(idOf(u.name))!
+    if (item.parent) edges.push({ from: item.parent, to: item.code, pct: u.pct ?? 0 })
+    for (const o of u.others) edges.push({ from: o.code, to: item.code, pct: o.pct })
+  }
   const listed = g.companies.map((c): Item => {
-    const v = c.via
-    if (!v) return { ...c, via: undefined }
-    const id = `via:${v.name}`
-    const cap = (between.get(id)?.cap ?? 0) + c.cap
-    if (v.owner && !between.has(id)) edges.push({ from: v.owner, to: id, pct: v.owner_pct ?? 0 })
-    between.set(id, { code: id, name: v.name, cap, person: 0, parent: v.owner, via: { owned: v.owner != null } })
-    edges.push({ from: id, to: c.code, pct: v.pct })
-    return { ...c, parent: id, via: undefined }
+    for (const h of c.holders) if (h.kind === 'company' && names.has(h.name)) edges.push({ from: idOf(h.name), to: c.code, pct: h.pct })
+    const item = { code: c.code, name: c.name, cap: c.cap, person: c.person, parent: c.parent }
+    if (!c.via || !names.has(c.via.name)) return item
+    // unlisted owners are placed by the size of what hangs on them
+    for (let u = between.get(idOf(c.via.name)); u; u = u.parent ? between.get(u.parent) : undefined) u.cap += c.cap
+    return { ...item, parent: idOf(c.via.name) }
   })
   const byCap = [...listed, ...between.values()].sort((a, b) => b.cap - a.cap)
   const known = new Set(byCap.map((c) => c.code))
@@ -150,8 +169,8 @@ function layout(g: GroupDetail) {
     const c = info.get(code)!
     placed.add(code)
     bottom = Math.max(bottom, y + H)
-    const sub = c.via ? (c.via.owned ? '비상장' : '비상장·기타 법인') : moneyShort(c.cap, 'KRW')
-    nodes.push({ id: code, name: c.name, sub, pct, x, y, loop: closesLoop.has(code), unlisted: !!c.via })
+    const sub = c.unlisted ? (c.known ? '비상장' : '비상장·기타 법인') : moneyShort(c.cap, 'KRW')
+    nodes.push({ id: code, name: c.name, sub, pct, x, y, loop: closesLoop.has(code), unlisted: !!c.unlisted })
   }
 
   /** Place a company and everything below it from ``left`` on; returns the width used and its centre. */

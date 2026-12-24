@@ -10,7 +10,7 @@
 /* ==========================================================================
    Principles
    - One brand colour, celadon (청자색): my portfolio in every chart, the primary button, and
-     whatever is selected. Red and blue mean gain and loss only; amber means "check this".
+     whatever is selected. Its dark shade (--listed) also fills listed companies in the ownership chart. Red and blue mean gain and loss only; amber means "check this".
    - Greys ("ink") carry a trace of the same hue so the whole page reads as one material.
    - One raised surface: the portfolio composer. Everything else sits on the page and is
      separated by space and type size, not by boxes.
@@ -24,6 +24,7 @@
   --brand-400: #45ba97; /* hover */
   --brand-500: #2ba583; /* the brand colour; also series 1 in theme.ts */
   --brand-800: #1b3a31; /* selected background */
+  --listed: #1d4539;
   /* ink */
   --bg: #101615;
   --raise: #18201f;
@@ -1548,16 +1549,24 @@ input[type='checkbox'] {
   outline: none;
 }
 .own-node rect {
-  fill: var(--raise);
+  fill: var(--listed);
   stroke: transparent;
   stroke-width: 1.5;
 }
 .own-node.unlisted rect {
   fill: var(--bg);
   stroke: var(--mark);
+  stroke-dasharray: 4 3;
 }
 .own-node:hover rect {
+  fill: #215042;
+}
+.own-node.unlisted:hover rect {
   fill: var(--raise-2);
+}
+.own-node.unlisted :is(.own-name, .own-pct) {
+  fill: var(--text-2);
+  font-weight: 400;
 }
 .own-node:focus-visible rect {
   stroke: var(--text-2);
@@ -1572,8 +1581,8 @@ input[type='checkbox'] {
   fill: #0d3a2d;
 }
 .own-node.on rect {
-  fill: var(--brand-800);
-  stroke: var(--brand-400);
+  stroke: var(--brand-300);
+  stroke-width: 2.5;
 }
 .own-node.owner rect {
   stroke: var(--warn);
@@ -1590,14 +1599,14 @@ input[type='checkbox'] {
   font-weight: 700;
 }
 .own-sub {
-  fill: var(--text-3);
+  fill: var(--text-2);
   font-size: 12px;
 }
 .own-node.owner:not(.people) .own-sub {
   fill: var(--warn);
 }
 .own-node.owned .own-sub {
-  fill: var(--down);
+  fill: var(--text);
 }
 .own-pct {
   fill: var(--text);
@@ -1623,6 +1632,7 @@ input[type='checkbox'] {
 }
 .own-legend {
   display: flex;
+  flex-wrap: wrap;
   gap: 18px;
   margin: 12px 0 28px;
   color: var(--text-3);
@@ -1638,6 +1648,13 @@ input[type='checkbox'] {
 }
 .own-legend i.owned {
   border-color: var(--down);
+}
+.own-legend i.listed {
+  border-color: var(--listed);
+  background: var(--listed);
+}
+.own-legend i.unlisted {
+  border: 1px dashed var(--text-3);
 }
 .own-legend b {
   color: var(--warn);

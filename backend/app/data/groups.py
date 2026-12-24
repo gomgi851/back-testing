@@ -17,8 +17,8 @@ Metrics:
   companies of the same group.
 * look-through stake: the individuals' economic interest, following stakes through the listed
   affiliates: ``c = d + S c`` (d: direct stakes, S: intra-group stakes). Circular holdings are
-  handled by solving the linear system. Stakes via unlisted affiliates are not seen, so it is a
-  lower bound.
+  handled by solving the linear system. Stakes via the unlisted affiliates in ``UNLISTED`` are
+  followed too (also in the two metrics above); others are not seen, so it is a lower bound.
 """
 
 from __future__ import annotations
@@ -81,13 +81,19 @@ ALIASES = {
     "에이치디현대": "267250", "현대중공업지주": "267250",
     "포스코홀딩스": "005490", "POSCO홀딩스": "005490", "포스코": "005490", "롯데지주": "004990",
 }
-# Unlisted affiliates that sit between two listed ones: {name in filings: (listed owner, its stake %)}.
-# Only wholly owned ones, checked against press reports on 2026-12-25. They link the diagram and the
-# "listed parent" signal; the look-through and listed-stake metrics still leave them out.
-UNLISTED = {
-    "HD현대사이트솔루션": ("267250", 100.0), "에이치디현대사이트솔루션": ("267250", 100.0),
-    "한화자산운용": ("088350", 100.0),
+# Unlisted affiliates between listed ones: {name: [(owner, its stake %), ...]}, largest owner first. An
+# owner is a listed code, another name in this table, or PEOPLE (the family's combined stake). The
+# source of the filings has no page for unlisted companies, so these come from press reports checked on
+# 2026-12-25. The diagram draws the largest owner; the metrics count all of them.
+PEOPLE = "people"
+UNLISTED: dict[str, list[tuple[str, float]]] = {
+    "HD현대사이트솔루션": [("267250", 100.0)],
+    "한화자산운용": [("088350", 100.0)],
+    # Hanwha Solutions: 47.93% less the 9.7% whose sale (price return swap) was due on 2026-12-23
+    "한화임팩트": [("한화에너지", 52.07), ("009830", 38.25)],
+    "한화에너지": [(PEOPLE, 80.0)],  # 50 + 20 + 10; financial investors own the rest
 }
+UNLISTED_ALIASES = {"에이치디현대사이트솔루션": "HD현대사이트솔루션"}
 _FOUNDATION = ("재단", "학원", "장학", "대학", "복지", "문화", "학술원")
 
 
@@ -211,16 +217,27 @@ def _kind(name: str) -> str:
 
 
 def _via(co: dict, codes: list[str], market: dict[str, dict]) -> dict | None:
-    """The unlisted or outside company that is the largest holder of ``co``, with its listed owner if known."""
+    """The unlisted or outside company that is the largest holder of ``co``, with its largest listed owner if known."""
     top = max(co["holders"], key=lambda h: h["pct"], default=None)
     if not top or top["kind"] != "company" or top["pct"] < max(5, co["person"]):
         return None
     if top["name"] in ALIASES or any(top["name"] == m["name"] for m in market.values()):
         return None  # a listed affiliate whose own shareholder table could not be loaded
-    owner, pct = UNLISTED.get(top["name"], (None, None))
-    if owner not in codes:
-        owner = pct = None
+    owner, pct = next(((o, p) for o, p in UNLISTED.get(top["name"], []) if o in codes), (None, None))
     return {"name": top["name"], "pct": top["pct"], "owner": owner, "owner_pct": pct}
+
+
+def _chain(names: list[str], codes: list[str]) -> list[dict]:
+    """The unlisted companies to draw: ``names`` and the unlisted owners above them."""
+    out: dict[str, dict] = {}
+    for name in names:
+        while name and name not in out:
+            known = [(o, p) for o, p in UNLISTED.get(name, []) if o in codes or o in UNLISTED or o == PEOPLE]
+            owner, pct = known[0] if known else (None, None)
+            out[name] = {"name": name, "owner": owner, "pct": pct,
+                         "others": [{"code": o, "pct": p} for o, p in known[1:] if o in codes]}
+            name = owner if owner in UNLISTED else None
+    return list(out.values())
 
 
 def analyze(group: str, market: dict[str, dict], owners: dict[str, dict]) -> dict:
@@ -232,6 +249,8 @@ def analyze(group: str, market: dict[str, dict], owners: dict[str, dict]) -> dic
     n = len(codes)
     stakes = np.zeros((n, n))  # stakes[owned, owner]
     direct = np.zeros(n)
+    between = {name: i for i, name in enumerate(UNLISTED)}
+    via_stakes = np.zeros((n, len(between)))  # via_stakes[owned, unlisted owner]
     companies = {}
     people: dict[str, float] = {}
 
@@ -241,6 +260,7 @@ def analyze(group: str, market: dict[str, dict], owners: dict[str, dict]) -> dic
         person = foundation = affiliate = 0.0
         holders = []
         for h in own["major"]:
+            h = h | {"name": UNLISTED_ALIASES.get(h["name"], h["name"])}
             code = by_name.get(h["name"])
             kind = "listed" if code and code != c else "self" if code == c else _kind(h["name"])
             pct = h["pct"] or 0.0
@@ -253,6 +273,8 @@ def analyze(group: str, market: dict[str, dict], owners: dict[str, dict]) -> dic
                 foundation += pct
             elif kind == "company":
                 affiliate += pct
+                if h["name"] in between:
+                    via_stakes[i, between[h["name"]]] += pct / 100
             if pct >= 0.1:
                 holders.append({"name": market[code]["name"] if code else h["name"], "code": code,
                                 "pct": pct, "kind": kind})
@@ -266,8 +288,22 @@ def analyze(group: str, market: dict[str, dict], owners: dict[str, dict]) -> dic
         }
 
     cap = np.array([market[c]["cap"] for c in codes], dtype=float)
-    look = np.linalg.solve(np.eye(n) - stakes, direct) if n else direct
-    held_value = stakes * cap[:, None]  # value of the stake in row held by column
+    # who stands behind the unlisted companies, following chains of them
+    up = np.zeros((len(between), len(between)))
+    up_listed = np.zeros((len(between), n))
+    up_people = np.zeros(len(between))
+    for name, holders_above in UNLISTED.items():
+        for owner, pct in holders_above:
+            if owner == PEOPLE:
+                up_people[between[name]] = pct / 100
+            elif owner in between:
+                up[between[name], between[owner]] = pct / 100
+            elif owner in idx:
+                up_listed[between[name], idx[owner]] = pct / 100
+    through = via_stakes @ np.linalg.inv(np.eye(len(between)) - up)
+    economic = stakes + through @ up_listed  # stakes between listed companies, direct and via unlisted ones
+    look = np.linalg.solve(np.eye(n) - economic, direct + through @ up_people) if n else direct
+    held_value = economic * cap[:, None]  # value of the stake in row held by column
     listed_value = held_value.sum(axis=0)
     parent = {}
     for c in codes:
@@ -281,8 +317,8 @@ def analyze(group: str, market: dict[str, dict], owners: dict[str, dict]) -> dic
         co["listed_stakes"] = round(float(listed_value[i]))
         co["listed_ratio"] = round(float(listed_value[i] / cap[i]), 4) if cap[i] else None
         co["holds"] = sorted(
-            ({"code": o, "name": market[o]["name"], "pct": round(float(stakes[idx[o], i]) * 100, 2),
-              "value": round(float(held_value[idx[o], i]))} for o in codes if stakes[idx[o], i] > 0),
+            ({"code": o, "name": market[o]["name"], "pct": round(float(economic[idx[o], i]) * 100, 2),
+              "value": round(float(held_value[idx[o], i]))} for o in codes if economic[idx[o], i] > 0),
             key=lambda x: -x["value"])
 
     for c in codes:  # layer in the diagram: 1 for a top company, +1 per listed parent
@@ -299,7 +335,8 @@ def analyze(group: str, market: dict[str, dict], owners: dict[str, dict]) -> dic
     top = max(people, key=people.get) if people else None
     return {
         "id": group, "name": g["name"], "root": g["root"], "companies": [companies[c] for c in codes],
-        "edges": edges, "loops": find_loops(codes, stakes), "missing": [c for c in g["members"] if c not in codes],
+        "edges": edges, "unlisted": _chain([c["via"]["name"] for c in companies.values() if c["via"]], codes),
+        "loops": find_loops(codes, stakes), "missing": [c for c in g["members"] if c not in codes],
         "total_cap": total,
         "double_counted": round(float(held_value.sum()) / total, 4) if total else None,
         "head": top if top and people[top] / total >= 0.002 else None,
@@ -411,7 +448,7 @@ def signals(code: str, structure: dict | None, own: dict | None) -> list[dict]:
         via = co["via"]
         if via and via["owner"]:
             pct = via["pct"] * via["owner_pct"] / 100
-            value = f"{names[via['owner']]} · {via['name']}을 통해 {pct:.1f}% 보유"
+            value = f"{names[via['owner']]} · {pct:.1f}% 보유 ({via['name']} 경유)"
         elif via:
             value = f"확인 안 됨 · 최대주주 {via['name']} {via['pct']:.1f}%"
         add("duplicate", "상장 모회사", pct >= 20, value,

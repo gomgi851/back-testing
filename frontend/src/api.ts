@@ -484,6 +484,8 @@ export type GroupDetail = {
   root: string
   companies: GroupCompany[]
   edges: { from: string; to: string; pct: number }[]
+  /** unlisted companies in the diagram; owner (the largest): a listed code, another unlisted name or 'people'; others: further listed owners */
+  unlisted?: { name: string; owner: string | null; pct: number | null; others: { code: string; pct: number }[] }[]
   loops: string[][]
   missing: string[]
   total_cap: number

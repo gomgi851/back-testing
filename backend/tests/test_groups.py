@@ -67,8 +67,13 @@ def test_unlisted_company_between_two_listed_ones():
     c = {x["code"]: x for x in d["companies"]}
     assert c["267270"]["via"] == {"name": "HD현대사이트솔루션", "pct": 36.0, "owner": "267250", "owner_pct": 100.0}
     assert c["267250"]["via"] is None and c["267270"]["parent"] is None
+    assert d["unlisted"] == [{"name": "HD현대사이트솔루션", "owner": "267250", "pct": 100.0, "others": []}]
+    # 36% held through a wholly owned company counts like a direct stake
+    assert c["267270"]["look_through"] == pytest.approx(23 * 0.36, abs=0.01)
+    assert c["267250"]["holds"][0]["pct"] == 36.0 and d["double_counted"] == pytest.approx(18 / 150, abs=1e-4)
+    assert d["edges"] == []
     s = {x["key"]: x for x in G.signals("267270", d, None)}
-    assert s["duplicate"]["status"] == "warn" and "HD현대 · HD현대사이트솔루션" in s["duplicate"]["value"]
+    assert s["duplicate"]["status"] == "warn" and s["duplicate"]["value"] == "HD현대 · 36.0% 보유 (HD현대사이트솔루션 경유)"
 
 
 def test_outside_owner_has_no_listed_parent():
@@ -79,6 +84,23 @@ def test_outside_owner_has_no_listed_parent():
     assert c["012750"]["via"] == {"name": "Secom Co Ltd", "pct": 28.8, "owner": None, "owner_pct": None}
     s = {x["key"]: x for x in G.signals("012750", d, None)}
     assert s["duplicate"] | {"why": ""} == {"key": "duplicate", "title": "상장 모회사", "status": "ok", "value": "확인 안 됨 · 최대주주 Secom Co Ltd 28.8%", "why": ""}
+
+
+def test_chain_of_unlisted_companies_up_to_the_family():
+    market = {"000880": {"name": "한화", "cap": 100.0}, "082740": {"name": "한화엔진", "cap": 50.0},
+              "009830": {"name": "한화솔루션", "cap": 40.0}}
+    owners = {"000880": _own(("한화에너지", 20.0), ("김승연", 30.0)), "082740": _own(("한화임팩트", 40.0)),
+              "009830": _own(("한화", 35.0))}
+    d = G.analyze("hanwha", market, owners)
+    c = {x["code"]: x for x in d["companies"]}
+    assert d["unlisted"] == [{"name": "한화임팩트", "owner": "한화에너지", "pct": 52.07,
+                              "others": [{"code": "009830", "pct": 38.25}]},
+                             {"name": "한화에너지", "owner": "people", "pct": 80.0, "others": []}]
+    assert c["000880"]["look_through"] == pytest.approx(30 + 20 * 0.8, abs=0.01)
+    assert c["082740"]["look_through"] == pytest.approx(40 * (0.5207 * 0.8 + 0.3825 * 0.35 * 0.46), abs=0.01)
+    assert c["009830"]["holds"] == [{"code": "082740", "name": "한화엔진", "pct": 15.3, "value": 8}]
+    s = {x["key"]: x for x in G.signals("082740", d, None)}
+    assert s["duplicate"]["status"] == "ok" and s["duplicate"]["value"] == "한화솔루션 · 15.3% 보유 (한화임팩트 경유)"
 
 
 def test_listed_owner_without_data_is_not_drawn_as_unlisted():
