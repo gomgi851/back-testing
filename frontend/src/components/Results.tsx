@@ -531,29 +531,32 @@ function MonthlyHeatmap({ s, t }: { s: SeriesResult; t: ChartTheme }) {
     return { background: `color-mix(in oklab, ${v >= 0 ? t.up : t.down} ${Math.round(k * 55)}%, transparent)` }
   }
   return (
-    <div className="table-wrap">
-      <table className="tbl heat">
-        <thead>
-          <tr>
-            <th scope="col">연도</th>
+    <div className="table-wrap monthly-wrap">
+      <table className="tbl heat monthly" role="table" aria-label="월별 수익률">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">연도</th>
             {Array.from({ length: 12 }, (_, i) => (
-              <th scope="col" key={i}>
+              <th role="columnheader" scope="col" key={i}>
                 {i + 1}월
               </th>
             ))}
-            <th scope="col">연간</th>
+            <th role="columnheader" scope="col">연간</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {years.map((y) => (
-            <tr key={y}>
-              <th scope="row">{y}</th>
+            <tr role="row" key={y}>
+              <th role="rowheader" scope="row">{y}</th>
               {byYear.get(y)!.map((v, i) => (
-                <td key={i} style={bg(v)}>
-                  {v == null ? '' : (v * 100).toFixed(1)}
+                <td role="cell" key={i} style={bg(v)}>
+                  <span aria-hidden="true">{i + 1}월</span>
+                  {v == null ? '' : (v * 100).toFixed(1).replace(/^-0\.0$/, '0.0')}
                 </td>
               ))}
-              <td className="em">{pct(s.annual_returns[y], true)}</td>
+              <td role="cell" className="em">
+                <span aria-hidden="true">연간</span>{pct(s.annual_returns[y], true)}
+              </td>
             </tr>
           ))}
         </tbody>
