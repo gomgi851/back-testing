@@ -29,7 +29,13 @@ export type Metrics = {
   years: number
 }
 
-export type Holding = { symbol: string; name: string; target_weight: number; final_weight: number }
+export type Holding = {
+  symbol: string
+  name: string
+  target_weight: number
+  final_weight: number
+  gain?: { price: number; dividend: number; fx: number }
+}
 
 export type DrawdownEpisode = {
   peak: string

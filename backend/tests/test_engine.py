@@ -7,7 +7,7 @@ import pytest
 
 from app.data.prices import FX_SYMBOL, PriceHistory, normalize_yahoo
 from app.engine import metrics as M
-from app.engine.backtest import BacktestError, period_start_flags, run_backtest, simulate
+from app.engine.backtest import BacktestError, attribute_gain, period_start_flags, run_backtest, simulate
 from app.schemas import BacktestRequest
 
 
@@ -247,3 +247,65 @@ def test_dividend_ledger_reports_actual_shares_and_amounts():
     assert first["amount_local"] == pytest.approx(10.0)
     assert first["amount"] == pytest.approx(12_000)
     assert sum(x["amount"] for x in led) == pytest.approx(sum(out["series"][0]["dividends_by_year"].values()))
+
+
+@pytest.mark.parametrize("reinvest, expected", [(True, 22_000), (False, 20_000)])
+def test_gain_uses_shares_before_dividend_reinvestment(reinvest, expected):
+    local = np.array([[100], [100], [120]])
+    rate = np.full_like(local, 1000)
+    divs = np.array([[0], [10_000], [0]])
+    res = simulate(local * rate, divs, np.ones(1), 100_000, 0, flags(3), flags(3), reinvest, record=True)
+    gain = attribute_gain(res.held, local, rate, divs)
+    assert gain["price"][0] == pytest.approx(expected)
+    assert gain["dividend"][0] == 10_000
+    assert gain["fx"][0] == 0
+
+
+@pytest.mark.parametrize("rebalance", [True, False])
+def test_gain_uses_prior_holdings_for_trades(rebalance):
+    prices = np.array([[10, 10], [20, 10], [20, 20]]) if rebalance else np.array([[10], [20], [30]])
+    trade = np.array([False, True, False])
+    weights = np.array([0.5, 0.5]) if rebalance else np.ones(1)
+    divs = np.zeros_like(prices)
+    res = simulate(prices, divs, weights, 100, 0 if rebalance else 100, trade,
+                   trade if rebalance else flags(3), True, record=True)
+    gain = attribute_gain(res.held, prices, np.ones_like(prices), divs)
+    assert gain["price"] == pytest.approx([50, 75] if rebalance else [250])
+
+
+def test_gain_splits_price_fx_interaction():
+    dates = bdays("2020-01-01", 60)
+    world = {
+        "SPY": hist("SPY", dates, np.linspace(100, 110, 60)),
+        FX_SYMBOL: hist(FX_SYMBOL, dates, np.linspace(1000, 1200, 60)),
+    }
+    for currency, initial, price, fx in [("KRW", 100_000, 11_000, 21_000), ("USD", 100, 10, 0)]:
+        req = BacktestRequest(
+            portfolios=[{"name": "P", "allocations": [{"symbol": "SPY", "weight": 100}]}],
+            benchmarks=[], base_currency=currency, initial_amount=initial,
+        )
+        out = run_backtest(req, provider_from(world), today=dt.date(2021, 1, 1))
+        gain = out["series"][0]["holdings"][0]["gain"]
+        assert gain == pytest.approx({"price": price, "fx": fx, "dividend": 0})
+
+
+@pytest.mark.parametrize("currency", ["KRW", "USD"])
+@pytest.mark.parametrize("mode", ["reinvest", "cash"])
+def test_gain_reconciles_with_capital_and_ledger(currency, mode):
+    dates, world = make_world()
+    world[FX_SYMBOL] = hist(FX_SYMBOL, dates, np.linspace(1200, 1000, len(dates)))
+    req = BacktestRequest(
+        portfolios=[{"name": "P", "allocations": [
+            {"symbol": "005930.KS", "weight": 60}, {"symbol": "AAPL", "weight": 39.995},
+        ]}],
+        benchmarks=["^GSPC"], start=dates[0].date(), initial_amount=100_000,
+        contribution_amount=500, contribution_frequency="monthly", rebalance="annual", base_currency=currency, dividends=mode,
+    )
+    p, benchmark = run_backtest(req, provider_from(world), today=dt.date(2030, 1, 1))["series"]
+    gains = {h["symbol"]: h["gain"] for h in p["holdings"]}
+    assert gains["005930.KS" if currency == "KRW" else "AAPL"]["fx"] == 0
+    m = p["metrics"]
+    assert sum(sum(g.values()) for g in gains.values()) == pytest.approx(m["final_value"] - m["total_contributed"])
+    for item in p["dividend_stats"]["by_symbol"]:
+        assert gains[item["symbol"]]["dividend"] == pytest.approx(item["received"], abs=0.05)
+    assert benchmark["holdings"] is None

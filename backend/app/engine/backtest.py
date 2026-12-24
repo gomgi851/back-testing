@@ -66,6 +66,7 @@ class SimResult:
     final_shares: np.ndarray
     # (day index, asset index, split-adjusted shares held, cash received in base currency)
     events: list[tuple[int, int, float, float]] | None = None
+    held: np.ndarray | None = None  # shares before each close, excluding the initial purchase
 
 
 def simulate(
@@ -81,6 +82,7 @@ def simulate(
 ) -> SimResult:
     T, _ = prices.shape
     events: list[tuple[int, int, float, float]] | None = [] if record else None
+    held = np.empty_like(prices[1:], dtype=float) if record else None
     value = np.empty(T)
     cash_flow = np.zeros(T)
     div_cash = np.zeros(T)
@@ -91,6 +93,8 @@ def simulate(
     value[0] = initial
 
     for t in range(1, T):
+        if held is not None:
+            held[t - 1] = shares
         p = prices[t]
 
         d = shares * divs[t]
@@ -118,7 +122,18 @@ def simulate(
 
     holdings = shares * prices[-1]
     hv = holdings.sum()
-    return SimResult(value, cash_flow, div_cash, holdings / hv if hv > 0 else weights, shares, events)
+    return SimResult(value, cash_flow, div_cash, holdings / hv if hv > 0 else weights, shares, events, held)
+
+
+def attribute_gain(
+    held: np.ndarray, local: np.ndarray, rate: np.ndarray, divs: np.ndarray
+) -> dict[str, np.ndarray]:
+    """Split the price/FX interaction equally so the two terms sum to the base price change."""
+    return {
+        "price": (held * np.diff(local, axis=0) * (rate[1:] + rate[:-1]) / 2).sum(axis=0),
+        "fx": (held * np.diff(rate, axis=0) * (local[1:] + local[:-1]) / 2).sum(axis=0),
+        "dividend": (held * divs[1:]).sum(axis=0),
+    }
 
 
 # --------------------------------------------------------------------------- #
@@ -346,12 +361,22 @@ def run_backtest(
     rebal_flags = period_start_flags(calendar, req.rebalance)
     for i, (pname, weights) in enumerate(portfolios):
         syms = list(weights)
-        w = np.array([weights[s] for s in syms]) / 100.0
+        w = np.array([weights[s] for s in syms])
+        w /= w.sum()  # Accepted rounding errors must not create or destroy capital.
         res = run(syms, w, rebal_flags, record=True)
+        assert res.held is not None
+        unit = np.ones(len(calendar))
+        gain = attribute_gain(
+            res.held,
+            np.column_stack([price_local[s] for s in syms]),
+            np.column_stack([to_base(unit, currencies[s]) for s in syms]),
+            np.column_stack([div_base[s] for s in syms]),
+        )
         holdings = [
             {
                 "symbol": s,
                 "name": name_lookup(s) or s,
+                "gain": {k: float(v[j]) for k, v in gain.items()},
                 "target_weight": float(w[j]),
                 "final_weight": float(res.final_weights[j]),
             }

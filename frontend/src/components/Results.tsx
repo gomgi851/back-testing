@@ -3,6 +3,7 @@ import type { BacktestResult, SeriesResult } from '../api'
 import { annualOption, drawdownOption, growthOption, seriesColor } from '../charts'
 import { days, moneyKo, num, pct, type Currency } from '../format'
 import type { ChartTheme } from '../theme'
+import GainPanel from './Attribution'
 import EChart from './EChart'
 import DividendTab from './Dividends'
 import HoldingTab, { CorrelationPanel } from './Holding'
@@ -270,6 +271,7 @@ function AssetsTab({ r, t }: { r: BacktestResult; t: ChartTheme }) {
   const ports = r.series.filter((s) => s.kind === 'portfolio')
   return (
     <>
+      {ports.map((s) => <GainPanel key={s.key} r={r} s={s} />)}
       <Panel
         title="종목별 성과"
         note="가격 CAGR은 분할·병합만 반영한 수익률, 총수익 CAGR은 배당을 배당락일 종가에 재투자한 수익률이에요(모두 기준통화 환산). 분할·병합은 주가와 보유 수량에 자동 반영돼요."

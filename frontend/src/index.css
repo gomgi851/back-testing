@@ -1107,6 +1107,11 @@ input[type='checkbox'] {
 .tbl tbody th {
   font-weight: 700;
 }
+.tbl.attribution tfoot tr > * {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  font-weight: 700;
+}
 .tbl td.em,
 .tbl th.em {
   font-weight: 700;
