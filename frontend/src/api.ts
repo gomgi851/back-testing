@@ -670,6 +670,31 @@ export const fetchKrValueup = (signal?: AbortSignal) => getJson<KrValueup>('/api
 export const fetchKrValueupOne = (code: string, signal?: AbortSignal) => getJson<KrValueupOne>(`/api/kr-valueup/${code}`, signal)
 
 export const fetchGroups = (signal?: AbortSignal) => getJson<{ groups: GroupRow[]; loading: boolean }>('/api/groups', signal)
+/** One company against its listed stakes, weekly. Discounts are fractions; negative is a premium. */
+export type Discount = {
+  code: string
+  symbol: string
+  name: string
+  cap: number
+  stakes: number
+  start: string
+  /** why it starts later than three years ago: "split", "listed", "stakes" (a large purchase) or the holding that was listed then */
+  since: string | null
+  dates: string[]
+  discount: number[]
+  now: number
+  /** the rest null when it reaches back less than a year */
+  year_ago: number | null
+  mean: number | null
+  low: number | null
+  high: number | null
+  cap_change: number | null
+  stakes_change: number | null
+  top: { name: string; share: number }
+}
+export const fetchDiscounts = (group: string, signal?: AbortSignal) =>
+  getJson<{ companies: Discount[]; missing: string[] }>(`/api/groups/${group}/discounts`, signal)
+
 /** Group structures already seen in this visit: shown at once when picked again. */
 const seenGroups = new Map<string, { at: number; g: GroupDetail }>()
 export const seenGroup = (id: string) => {

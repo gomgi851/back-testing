@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config
-from .data import fundamentals, groups, kr_cancel, kr_finance, kr_returns, kr_screen, kr_valueup, prices, refresh, splitoffs, value
+from .data import fundamentals, groups, holding, kr_cancel, kr_finance, kr_returns, kr_screen, kr_valueup, prices, refresh, splitoffs, value
 from .data.symbols import symbol_index
 from .engine import dividends as DV
 from .engine.backtest import BacktestError, run_backtest
@@ -274,6 +274,18 @@ def get_group(group: str) -> dict:
     except Exception as e:  # network or layout problem at the source
         log.warning("group %s failed: %s", group, e)
         raise HTTPException(502, "지분 정보를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.") from e
+
+
+@app.get("/api/groups/{group}/discounts")
+def get_group_discounts(group: str) -> dict:
+    """How far the group's holding companies traded below their listed stakes, weekly over three years."""
+    if group not in groups.GROUPS:
+        raise HTTPException(404, "없는 그룹입니다.")
+    try:
+        return holding.get(group)
+    except Exception as e:  # network or layout problem at the source
+        log.warning("discounts of %s failed: %s", group, e)
+        raise HTTPException(502, "주가나 지분 정보를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.") from e
 
 
 @app.get("/api/splits")

@@ -1,4 +1,4 @@
-import type { ScreenCompany, SplitCase, KrRankPoint, KrYear, ValueYear, BacktestResult, DividendProfile, Fundamentals, SeriesResult } from './api'
+import type { Discount, ScreenCompany, SplitCase, KrRankPoint, KrYear, ValueYear, BacktestResult, DividendProfile, Fundamentals, SeriesResult } from './api'
 import type { EChartsOption } from './components/EChart'
 import { money, moneyShort, pct, pct2, type Currency } from './format'
 import type { ChartTheme } from './theme'
@@ -713,5 +713,71 @@ export function splitOption(c: SplitCase, t: ChartTheme): EChartsOption {
       line(c.kind === 'spinoff' ? '받은 주식까지 합친 가치' : `${c.parent_name} 주가`, c.chart.holder, t.series[0], true),
       line('코스피', c.chart.kospi, t.series[3]),
     ],
+  }
+}
+
+/** Discounts to the listed stakes over the same three years for all; the picked company stands out. */
+export function discountOption(rows: Discount[], focus: string | null, t: ChartTheme): EChartsOption {
+  const dates = [...new Set(rows.flatMap((r) => r.dates))].sort()
+  const first = dates[dates.length - 1].replace(/^\d+/, (y) => String(Number(y) - 3))
+  // every group on the same three years: a short history leaves the left side empty
+  while (dates[0] > first) {
+    const d = new Date(`${dates[0]}T00:00:00Z`)
+    d.setUTCDate(d.getUTCDate() - 7)
+    dates.unshift(d.toISOString().slice(0, 10))
+  }
+  const all = rows.flatMap((r) => r.discount)
+  const half = (d: string) => `${d.slice(0, 4)}${d.slice(5, 7) < '07' ? '.01' : '.07'}`
+  const x = timeAxis(t, dates)
+  return {
+    ...base(t),
+    grid: { left: 8, right: 176, top: 12, bottom: 28 },
+    tooltip: {
+      ...tooltip(t, { type: 'line', lineStyle: { color: t.neutral, type: [4, 3], width: 1 } }),
+      formatter: (ps: TipParam[]) => {
+        const day = String(ps[0]?.axisValue ?? '')
+        const began = rows.filter((r) => r.since && r.since !== 'listed' && r.start === day).map((r) => (r.since === 'split' ? `${r.name} 인적분할 뒤` : r.since === 'stakes' ? `${r.name} 지분 대량 취득 뒤` : `${r.since} 상장`))
+        return tipRows(ps, (v) => (v < 0 ? `할증 ${pct(-v)}` : pct(v)), [day, ...began].map(escapeHtml).join(', '))
+      },
+    },
+    xAxis: { ...x, axisLabel: { ...x.axisLabel, interval: (i: number, d: string) => i > 0 && half(d) !== half(dates[i - 1]), formatter: half } },
+    yAxis: {
+      ...yAxis(t, (v) => `${Math.round(v * 100)}%`, {
+        min: Math.max(-0.4, Math.floor(Math.min(0, ...all) * 5) / 5),
+        max: Math.min(1, Math.ceil(Math.max(...all) * 5) / 5),
+        interval: 0.2,
+      }),
+      position: 'left',
+    },
+    series: rows.map((r) => {
+      const at = new Map(r.dates.map((d, i) => [d, r.discount[i]]))
+      const on = r.code === focus
+      const color = on ? t.series[0] : t.neutral
+      return {
+        name: r.name,
+        type: 'line',
+        // one point at the start where the history is cut short
+        data: dates.map((d) => ({ value: at.get(d) ?? null, id: r.code, symbolSize: r.since && d === r.start ? 6 : 0 })),
+        symbol: 'circle',
+        showSymbol: true,
+        showAllSymbol: true,
+        connectNulls: true,
+        clip: true,
+        triggerLineEvent: true,
+        z: on ? 3 : 2,
+        lineStyle: { width: on ? 2.5 : 1.5, color, opacity: on ? 1 : 0.7 },
+        itemStyle: { color },
+        emphasis: { disabled: true },
+        endLabel: {
+          show: true,
+          distance: 10,
+          color: on ? t.text : t.textMuted,
+          fontFamily: t.mono,
+          fontSize: 12,
+          formatter: `${r.name} ${r.now < 0 ? `할증 ${pct(-r.now)}` : pct(r.now)}`,
+        },
+        labelLayout: { moveOverlap: 'shiftY' },
+      }
+    }),
   }
 }

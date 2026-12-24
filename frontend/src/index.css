@@ -1685,8 +1685,7 @@ input[type='checkbox'] {
 .own-legend b {
   color: var(--warn);
 }
-.own-card,
-.callout {
+.own-card {
   margin-bottom: 32px;
   padding: 20px 22px;
   border-radius: 16px;
@@ -1728,15 +1727,6 @@ input[type='checkbox'] {
 .own-card li small {
   margin-left: 6px;
   color: var(--text-3);
-}
-.callout ul {
-  display: grid;
-  gap: 4px;
-  margin-top: 8px;
-  color: var(--text-2);
-}
-.callout li b {
-  color: var(--text);
 }
 .split-lead {
   margin-bottom: 12px;
@@ -2611,4 +2601,43 @@ td.groups-issues button:hover {
   margin-left: 8px;
   color: var(--text-3);
   font-weight: 400;
+}
+
+/* discount to listed stakes: where it stands within its own range */
+.gap-strip {
+  display: block;
+  margin-left: auto;
+}
+.gap-strip .axis {
+  stroke: var(--line);
+}
+.gap-strip .span {
+  stroke: var(--text-3);
+  stroke-width: 3;
+}
+.gap-strip .mean {
+  stroke: var(--text-3);
+  stroke-width: 1.5;
+}
+.gap-strip .beyond {
+  fill: none;
+  stroke: var(--text-3);
+  stroke-width: 1.5;
+}
+.gap-strip .then {
+  fill: var(--bg);
+  stroke: var(--text-2);
+  stroke-width: 1.5;
+}
+.gap-strip .now {
+  fill: var(--brand-500);
+}
+.gap-tbl {
+  margin-top: 16px;
+}
+.gap-tbl .gap-range {
+  width: 204px;
+}
+.gap-tbl th.gap-range > span:first-child {
+  margin-right: 128px;
 }

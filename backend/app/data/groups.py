@@ -283,11 +283,12 @@ def _fetch_ownership(code: str) -> dict:
 
 _caps_lock = threading.Lock()
 # a changed member list must not reuse the old copy
-CAPS_KEY = "groups:caps:" + hashlib.sha1(",".join(sorted(GROUP_OF)).encode()).hexdigest()[:10]
+CAPS_KEY = "groups:caps2:" + hashlib.sha1(",".join(sorted(GROUP_OF)).encode()).hexdigest()[:10]
 
 
 def caps() -> dict[str, dict]:
-    """{code: {"name", "cap"}} for every member (won, common shares)."""
+    """{code: {"name", "cap", "price"}} for every member (won, common shares); ``price`` is what ``cap`` was
+    computed with, missing in older copies."""
     def fetch() -> dict:
         want = set(GROUP_OF)
         out: dict[str, dict] = {}
@@ -299,7 +300,8 @@ def caps() -> dict[str, dict]:
                 stocks = r.json().get("stocks") or []
                 for s in stocks:
                     if s.get("itemCode") in want:
-                        out[s["itemCode"]] = {"name": s["stockName"], "cap": _num(s.get("marketValue")) * 1e8}
+                        out[s["itemCode"]] = {"name": s["stockName"], "cap": _num(s.get("marketValue")) * 1e8,
+                                              "price": _num(s.get("closePrice")) or None}
                 if not stocks or not (members - set(out)):
                     break
                 time.sleep(0.1)
@@ -401,7 +403,7 @@ def analyze(group: str, market: dict[str, dict], owners: dict[str, dict]) -> dic
         nps = next((h["pct"] for h in own["others"] + own["major"] if h["name"].startswith("국민연금")), None)
         companies[c] = {
             "code": c, "symbol": f"{c}.{'KQ' if c in KOSDAQ else 'KS'}", "name": market[c]["name"],
-            "cap": market[c]["cap"], "holders": holders[:8], "control": own["major_total"], "float": own["float"],
+            "cap": market[c]["cap"], "price": market[c].get("price"), "holders": holders[:8], "control": own["major_total"], "float": own["float"],
             "person": round(person, 2), "foundation": round(foundation, 2), "unlisted": round(affiliate, 2), "nps": nps,
             "news": _news(c),
         }

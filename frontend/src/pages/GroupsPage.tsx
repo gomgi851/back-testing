@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fetchGroup, seenGroup, fetchGroups, fetchSplits, type GroupCompany, type GroupDetail, type UnlistedCompany, type CompanyNews, type GroupRow, type SplitCase } from '../api'
 import { splitOption } from '../charts'
+import Discounts from '../components/Discounts'
 import EChart from '../components/EChart'
 import OwnershipChart, { unlistedId } from '../components/OwnershipChart'
 import { Panel } from '../components/Panel'
@@ -106,14 +107,14 @@ export default function GroupsPage({ active, t }: { active: boolean; t: ChartThe
               </button>
             ))}
           </div>
-          <GroupPanel key={id} id={id} active={active} sel={sel} onSelect={setSel} jump={jump} />
+          <GroupPanel key={id} id={id} active={active} sel={sel} onSelect={setSel} jump={jump} t={t} />
         </>
       )}
       {view === 'compare' && <Overview rows={rows} loading={loading} id={id} sort={sort} onSort={setSort} onPick={pick} />}
       {view === 'splits' && <Splits active={active} t={t} />}
       {view === 'issues' && (
         <>
-          <Issues rows={rows} toSplits={() => setView('splits')} />
+          <Issues rows={rows} toSplits={() => setView('splits')} toGroup={pick} />
           <Rules />
         </>
       )}
@@ -248,12 +249,14 @@ function GroupPanel({
   sel,
   onSelect,
   jump,
+  t,
 }: {
   id: string
   active: boolean
   sel: string | null
   onSelect: (company: string | null) => void
   jump: { current: boolean }
+  t: ChartTheme
 }) {
   const [g, setG] = useState<GroupDetail | null>(() => seenGroup(id))
   const [error, setError] = useState<string | null>(null)
@@ -283,10 +286,8 @@ function GroupPanel({
   const names = Object.fromEntries(g.companies.map((c) => [c.code, c.name]))
   const cur = g.companies.find((c) => c.code === sel)
   const curUnlisted = g.unlisted?.find((u) => unlistedId(u.name) === sel)
-  // companies worth less than (or not much more than) the listed stakes they hold
-  const discounted = g.companies.filter((c) => (c.listed_ratio ?? 0) >= 1).sort((a, b) => b.cap - a.cap)
-
   return (
+    <>
     <Panel
       title={`${g.name} 그룹 지분 구조`}
       aside={
@@ -329,19 +330,9 @@ function GroupPanel({
         {curUnlisted && <UnlistedCard u={curUnlisted} names={names} />}
       </div>
 
-      {discounted.length > 0 && (
-        <div className="callout">
-          <strong>보유 지분 가치보다 싼 회사</strong>
-          <ul>
-            {discounted.map((c) => (
-              <li key={c.code}>
-                <b>{c.name}</b> 시총 {won(c.cap)} · 지분 가치 {won(c.listed_stakes)} <b>−{((1 - c.cap / c.listed_stakes) * 100).toFixed(0)}%</b>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
+    </Panel>
+    <Discounts group={id} root={g.root} active={active} t={t} />
+    <Panel title="상장사">
       <div className="table-wrap">
         <table className="tbl clickable groups-tbl">
           <thead>
@@ -400,6 +391,7 @@ function GroupPanel({
       {g.missing.length > 0 && <p className="muted small">자료를 받지 못한 회사: {g.missing.join(', ')}</p>}
       {g.outdated && <p className="flag-warn small">자료를 새로 받지 못해 {day(g.outdated)} 자료가 섞여 있어요</p>}
     </Panel>
+    </>
   )
 }
 
@@ -620,7 +612,7 @@ function Splits({ active, t }: { active: boolean; t: ChartTheme }) {
 }
 
 /** The usual complaints about Korean stocks, each with a number from the tables above. */
-function Issues({ rows, toSplits }: { rows: GroupRow[]; toSplits: () => void }) {
+function Issues({ rows, toSplits, toGroup }: { rows: GroupRow[]; toSplits: () => void; toGroup: (id: string) => void }) {
   const ready = rows.filter((r) => r.ready)
   const max = (f: (r: GroupRow) => number) => (ready.length ? ready.reduce((a, b) => (f(b) > f(a) ? b : a)) : null)
   const dup = max((r) => r.double_counted ?? 0)
@@ -639,6 +631,7 @@ function Issues({ rows, toSplits }: { rows: GroupRow[]; toSplits: () => void }) 
       fact: hold.length ? `상장 지분 가치보다 시총이 작은 대표 회사: ${hold.map((r) => r.root!.name).join(', ')}` : null,
       text: '지주사 시가총액이 가진 지분의 가치보다 낮은 경우가 많아요. 자회사 돈을 마음대로 쓸 수 없고, 팔 계획이 없는 지분이라 시장이 깎아서 봅니다.',
       check: '할인 폭만 보고 사기보다 배당, 자사주 소각처럼 할인이 줄어들 계기가 있는지 보세요.',
+      more: hold.length ? { label: '할인율 추이 보기', go: () => toGroup(hold[0].id) } : undefined,
     },
     {
       title: '적은 지분으로 큰 지배',
