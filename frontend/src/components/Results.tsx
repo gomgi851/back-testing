@@ -5,14 +5,16 @@ import { days, moneyKo, num, pct, type Currency } from '../format'
 import type { ChartTheme } from '../theme'
 import EChart from './EChart'
 import DividendTab from './Dividends'
-import { Panel, Seg } from './Panel'
+import HoldingTab, { CorrelationPanel } from './Holding'
+import { Panel, Seg, SeriesSelect } from './Panel'
 
 type Props = { result: BacktestResult; theme: ChartTheme; onShare: () => void; shared: boolean }
 
-type Tab = 'perf' | 'returns' | 'risk' | 'dividends' | 'assets'
+type Tab = 'perf' | 'returns' | 'holding' | 'risk' | 'dividends' | 'assets'
 const TABS: [Tab, string][] = [
   ['perf', '지표'],
   ['returns', '수익률'],
+  ['holding', '보유 기간'],
   ['risk', '위험'],
   ['dividends', '배당'],
   ['assets', '종목'],
@@ -60,6 +62,7 @@ export default function Results({ result: r, theme: t, onShare, shared }: Props)
       <div className="tab-body" role="tabpanel">
         {tab === 'perf' && <PerfTab r={r} t={t} hasContrib={hasContrib} />}
         {tab === 'returns' && <ReturnsTab r={r} t={t} />}
+        {tab === 'holding' && <HoldingTab r={r} t={t} />}
         {tab === 'risk' && <RiskTab r={r} t={t} />}
         {tab === 'dividends' && <DividendTab r={r} t={t} ccy={ccy} />}
         {tab === 'assets' && <AssetsTab r={r} t={t} />}
@@ -273,6 +276,7 @@ function AssetsTab({ r, t }: { r: BacktestResult; t: ChartTheme }) {
       >
         <AssetTable r={r} />
       </Panel>
+      <CorrelationPanel r={r} t={t} />
       <Panel title="비중 변화">
         <div className="holdings">
           {ports.map((s) => (
@@ -307,26 +311,6 @@ function AssetsTab({ r, t }: { r: BacktestResult; t: ChartTheme }) {
 }
 
 // ---- building blocks ------------------------------------------------------ //
-
-function SeriesSelect({
-  series,
-  value,
-  onChange,
-}: {
-  series: SeriesResult[]
-  value: string
-  onChange: (k: string) => void
-}) {
-  return (
-    <select className="select-sm" value={value} onChange={(e) => onChange(e.target.value)} aria-label="대상 선택">
-      {series.map((s) => (
-        <option key={s.key} value={s.key}>
-          {s.name}
-        </option>
-      ))}
-    </select>
-  )
-}
 
 function NameCell({ s, t }: { s: SeriesResult; t: ChartTheme }) {
   return (

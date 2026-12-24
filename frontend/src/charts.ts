@@ -203,6 +203,43 @@ export function drawdownOption(r: BacktestResult, t: ChartTheme, focus: string):
   }
 }
 
+/** Annualised return of holding ``years`` years, by purchase month. */
+export function rollingOption(r: BacktestResult, t: ChartTheme, years: string, focus: string): EChartsOption {
+  const starts = r.series[0].rolling[years].starts
+  return {
+    ...base(t),
+    grid: { left: 8, right: 48, top: 36, bottom: 28 },
+    legend: legend(t),
+    tooltip: {
+      ...tooltip(t, crosshair(t)),
+      formatter: (ps: TipParam[]) => tipRows(ps, (v) => pct(v, true), `${(ps[0]?.axisValue ?? '').replace('-', '.')} 매수, ${years}년 보유`),
+    },
+    xAxis: {
+      ...xAxis(t, starts),
+      axisLabel: {
+        ...xAxis(t, starts).axisLabel,
+        interval: (i: number, d: string) => (starts.length < 30 ? i % 3 === 0 : d.endsWith('-01')),
+        formatter: (d: string) => (starts.length < 30 ? d.slice(2).replace('-', '.') : d.slice(0, 4)),
+      },
+    },
+    yAxis: yAxis(t, (v) => `${Math.round(v * 100)}%`),
+    series: r.series.map((s, i) => ({
+      name: s.name,
+      type: 'line',
+      data: s.rolling[years].cagr,
+      showSymbol: false,
+      z: s.key === focus ? 3 : 2,
+      lineStyle: { width: s.key === focus ? 2.2 : 1.4, opacity: s.key === focus ? 1 : 0.7 },
+      itemStyle: { color: seriesColor(s, t) },
+      emphasis: { disabled: true },
+      // break-even
+      ...(i === 0
+        ? { markLine: { symbol: 'none', silent: true, label: { show: false }, lineStyle: { color: t.neutral, type: 'solid', width: 1 }, data: [{ yAxis: 0 }] } }
+        : {}),
+    })),
+  }
+}
+
 function bar(v: number) {
   return { value: v, itemStyle: { borderRadius: v >= 0 ? [2, 2, 0, 0] : [0, 0, 2, 2] } }
 }

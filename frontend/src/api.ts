@@ -61,6 +61,8 @@ export type SeriesResult = {
   annual_returns: Record<string, number>
   monthly_returns: Record<string, number>
   drawdowns: DrawdownEpisode[]
+  /** years held -> annualised return for each month-end purchase */
+  rolling: Record<string, { starts: string[]; cagr: number[] }>
   dividends_by_year: Record<string, number>
   dividend_ledger: DividendEvent[] | null
   dividend_stats: DividendStats | null
@@ -160,6 +162,7 @@ export type BacktestResult = {
   }
   series: SeriesResult[]
   assets: AssetStat[]
+  correlation: { symbols: string[]; matrix: (number | null)[][]; months: number } | null
   timeseries: {
     dates: string[]
     contributed: number[]

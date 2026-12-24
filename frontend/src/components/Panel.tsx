@@ -1,4 +1,5 @@
 import { useId, useState, type CSSProperties, type ReactNode } from 'react'
+import type { SeriesResult } from '../api'
 
 export const pfVar = (color: string) => ({ '--pf': color }) as CSSProperties
 
@@ -66,5 +67,25 @@ export function Seg<T extends string>({
         </button>
       ))}
     </div>
+  )
+}
+
+export function SeriesSelect({
+  series,
+  value,
+  onChange,
+}: {
+  series: SeriesResult[]
+  value: string
+  onChange: (k: string) => void
+}) {
+  return (
+    <select className="select-sm" value={value} onChange={(e) => onChange(e.target.value)} aria-label="대상 선택">
+      {series.map((s) => (
+        <option key={s.key} value={s.key}>
+          {s.name}
+        </option>
+      ))}
+    </select>
   )
 }

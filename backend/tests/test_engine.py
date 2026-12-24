@@ -116,6 +116,24 @@ def test_period_flags():
     assert not period_start_flags(dates, "none").any()
 
 
+def test_rolling_returns_annualise_and_skip_running_month():
+    dates = pd.bdate_range("2015-01-01", "2020-06-10")  # June is incomplete
+    years = (dates - dates[0]).days.to_numpy() / 365.25
+    roll = M.rolling_returns(dates, 1.10**years)
+    assert list(roll) == ["1", "3"]  # five years would leave under 12 periods
+    assert roll["1"]["starts"][0] == "2015-01"
+    assert roll["1"]["starts"][-1] == "2019-05"  # sold at the end of May 2020
+    assert np.allclose(roll["3"]["cagr"], 0.10, atol=0.002)
+
+
+def test_correlation_needs_two_series_and_a_year():
+    a = {f"2020-{m:02d}": 0.01 * (-1) ** m for m in range(1, 13)}
+    b = {k: -v for k, v in a.items()}
+    c = M.correlation({"A": a, "B": b})
+    assert c["symbols"] == ["A", "B"] and c["matrix"][0] == [1.0, -1.0]
+    assert M.correlation({"A": a}) is None
+
+
 def test_metrics_cagr_and_drawdown():
     dates = pd.DatetimeIndex(["2020-01-01", "2020-07-01", "2021-01-01", "2022-01-01"])
     v = np.array([100.0, 50.0, 100.0, 121.0])

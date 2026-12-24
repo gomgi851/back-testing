@@ -99,6 +99,46 @@ def drawdown_episodes(dates: pd.DatetimeIndex, index: np.ndarray, top: int = 5) 
     return out[:top]
 
 
+ROLLING_YEARS = (1, 3, 5, 10, 15, 20)
+MIN_WINDOWS = 12
+
+
+def rolling_returns(dates: pd.DatetimeIndex, index: np.ndarray) -> dict[str, dict]:
+    """Annualised return of every N-year holding period, bought and sold at month ends.
+
+    Only complete months count. A length with fewer than ``MIN_WINDOWS`` periods is left out.
+    """
+    level = pd.Series(index, index=dates).resample("ME").last().dropna()
+    last = dates[-1]
+    if (last + pd.offsets.BDay(3)).month == last.month:  # the final month is still running
+        level = level.iloc[:-1]
+    v = level.to_numpy()
+    out = {}
+    for y in ROLLING_YEARS:
+        n = y * 12
+        if len(v) - n < MIN_WINDOWS:
+            break
+        cagr = (v[n:] / v[:-n]) ** (1 / y) - 1.0
+        out[str(y)] = {
+            "starts": [d.strftime("%Y-%m") for d in level.index[:-n]],
+            "cagr": np.round(cagr, 5).tolist(),
+        }
+    return out
+
+
+def correlation(monthly: dict[str, dict[str, float]]) -> dict | None:
+    """Pairwise correlation of monthly returns; None with under two series or a year of data."""
+    df = pd.DataFrame(monthly)
+    if df.shape[1] < 2 or len(df) < 12:
+        return None
+    c = df.corr().to_numpy()
+    return {
+        "symbols": list(df.columns),
+        "matrix": [[None if np.isnan(x) else round(float(x), 3) for x in row] for row in c],
+        "months": len(df),
+    }
+
+
 def _f(x) -> float | None:
     if x is None:
         return None
@@ -162,4 +202,5 @@ def compute(
         "annual_returns": annual_dict,
         "monthly_returns": {d.strftime("%Y-%m"): float(v) for d, v in monthly.items()},
         "drawdowns": drawdown_episodes(dates, index),
+        "rolling": rolling_returns(dates, index),
     }

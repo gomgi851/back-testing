@@ -1228,6 +1228,22 @@ input[type='checkbox'] {
 .heat td {
   border-radius: 7px;
 }
+.corr {
+  width: auto;
+}
+.corr th > span {
+  display: block;
+  overflow: hidden;
+  max-width: 110px;
+  text-overflow: ellipsis;
+}
+.corr thead th > span {
+  max-width: 76px;
+  margin: 0 auto;
+}
+.corr td {
+  min-width: 76px;
+}
 .heat tfoot > tr > * {
   color: var(--text-3);
   font-size: 13px;

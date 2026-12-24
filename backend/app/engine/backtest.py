@@ -333,6 +333,7 @@ def run_backtest(
                 "annual_returns": st["annual_returns"],
                 "monthly_returns": st["monthly_returns"],
                 "drawdowns": st["drawdowns"],
+                "rolling": st["rolling"],
                 "dividends_by_year": {str(y): float(v) for y, v in div_by_year.items() if v > 0},
                 "dividend_ledger": div_ledger,
                 "dividend_stats": div_stats,
@@ -381,13 +382,16 @@ def run_backtest(
 
     # ---- per-asset statistics -------------------------------------------- #
     assets_out = []
+    asset_monthly: dict[str, dict[str, float]] = {}
     one = np.array([1.0])
     for s in asset_symbols:
         df = hist[s].df
         tr = simulate(
             price_base[s][:, None], div_base[s][:, None], one, 1.0, 0.0, no_flags, no_flags, True
         )
-        tr_stats = M.compute(calendar, tr.value, tr.cash_flow)["metrics"]
+        tr_all = M.compute(calendar, tr.value, tr.cash_flow)
+        tr_stats = tr_all["metrics"]
+        asset_monthly[s] = tr_all["monthly_returns"]
         pr_value = price_base[s] / price_base[s][0]
         pr_stats = M.compute(calendar, pr_value, np.r_[1.0, np.zeros(len(calendar) - 1)])["metrics"]
         window = df.loc[start:end]
@@ -432,6 +436,7 @@ def run_backtest(
         },
         "series": series_out,
         "assets": assets_out,
+        "correlation": M.correlation(asset_monthly),
         "timeseries": {
             "dates": [d.strftime("%Y-%m-%d") for d in calendar],
             "contributed": np.round(np.cumsum(cash_flow_any), 2).tolist(),
