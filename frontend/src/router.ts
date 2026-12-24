@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-export type Page = 'screen' | 'stock' | 'value' | 'ranking' | 'dividends' | 'buyback' | 'groups' | 'backtest'
+export type Page = 'screen' | 'stock' | 'value' | 'ranking' | 'dividends' | 'buyback' | 'cancel' | 'groups' | 'backtest'
 
 const PATHS: Record<Page, { path: string; label: string }> = {
   screen: { path: '/screen', label: '종목 찾기' },
@@ -9,6 +9,7 @@ const PATHS: Record<Page, { path: string; label: string }> = {
   ranking: { path: '/ranking', label: '순위' },
   dividends: { path: '/dividends', label: '배당' },
   buyback: { path: '/buyback', label: '자사주' },
+  cancel: { path: '/cancel', label: '소각' },
   groups: { path: '/groups', label: '기업구조' },
   backtest: { path: '/backtest', label: '백테스트' },
 }
@@ -18,7 +19,7 @@ export const info = (page: Page) => PATHS[page]
 export const MENU: { label: string; pages: Page[] }[] = [
   { label: '종목 찾기', pages: ['screen'] },
   { label: '종목 분석', pages: ['stock', 'value'] },
-  { label: '주주환원', pages: ['ranking', 'dividends', 'buyback'] },
+  { label: '주주환원', pages: ['ranking', 'dividends', 'buyback', 'cancel'] },
   { label: '기업구조', pages: ['groups'] },
   { label: '백테스트', pages: ['backtest'] },
 ]

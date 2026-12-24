@@ -212,3 +212,16 @@ def test_empty_answer_does_not_replace_filings():
     sync.start([("tr:y:1", 2020, lambda: [])], False)
     sync.thread.join(5)
     assert K._stale("tr:y:1") and sync.error
+
+
+def test_requests_to_one_site_keep_their_distance_across_threads(monkeypatch):
+    from app.data import kr_returns as K
+    monkeypatch.setattr(K, "REQUEST_GAP", 0.05)
+    at = []
+    threads = [threading.Thread(target=lambda: (K._pace("test"), at.append(time.monotonic()))) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    at.sort()
+    assert at[-1] - at[0] > 0.12

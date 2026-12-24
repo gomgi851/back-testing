@@ -541,6 +541,10 @@ export function rankHistoryOption(points: KrRankPoint[], color: string, t: Chart
   }
 }
 
+/** Leaves out series without any value (banks report no gross margin), so the legend only names what is drawn. */
+const drawn = <T extends { data: unknown[] }>(series: T[], value: (d: T['data'][number]) => unknown = (d) => d) =>
+  series.filter((s) => s.data.some((d) => value(d) != null))
+
 /** Profitability by fiscal year: ROE, gross and operating margin (%). */
 export function qualityOption(rows: ValueYear[], t: ChartTheme): EChartsOption {
   const years = rows.map((r) => String(r.year))
@@ -564,11 +568,11 @@ export function qualityOption(rows: ValueYear[], t: ChartTheme): EChartsOption {
     },
     xAxis: xAxis(t, years, true),
     yAxis: yAxis(t, (v) => `${Math.round(v * 100)}%`),
-    series: [
+    series: drawn([
       line('ROE', rows.map((r) => r.roe), 0),
       line('매출총이익률', rows.map((r) => r.gross_margin), 1),
       line('영업이익률', rows.map((r) => r.operating_margin), 2),
-    ],
+    ]),
   }
 }
 
@@ -593,7 +597,10 @@ export function ownerEarningsOption(rows: ValueYear[], ccy: Currency, t: ChartTh
     },
     xAxis: xAxis(t, years, true),
     yAxis: yAxis(t, (v) => moneyShort(v, ccy)),
-    series: [bar('순이익', rows.map((r) => r.net_income), 0), bar('오너 어닝', rows.map((r) => r.owner_earnings), 3)],
+    series: drawn(
+      [bar('순이익', rows.map((r) => r.net_income), 0), bar('오너 어닝', rows.map((r) => r.owner_earnings), 3)],
+      (d) => (d as { value: number | null }).value,
+    ),
   }
 }
 

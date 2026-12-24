@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  fetchKrCancelOne,
   fetchKrCompany,
   fetchKrRisk,
   fetchKrScreen,
   fetchValue,
   screenStuck,
+  type KrCancelOne,
   type KrFilings,
   type KrRisk,
   type KrScreen,
@@ -20,6 +22,7 @@ import SymbolSearch from '../components/SymbolSearch'
 import { moneyShort, pct, pct2 } from '../format'
 import { navigate, onNavigate, sendToBacktest } from '../router'
 import type { ChartTheme } from '../theme'
+import { Decisions } from './CancelPage'
 import './stock.css'
 
 const STORE = 'backtest.stock.v1'
@@ -75,6 +78,7 @@ function usePart<T>(key: string | null, load: (signal: AbortSignal) => Promise<T
 }
 
 const again = (r: KrScreen) => (r.status === 'loading' ? (screenStuck(r) ? 15_000 : 2000) : r.refreshing ? 15_000 : null)
+const cancelAgain = (r: KrCancelOne) => (r.status === 'loading' ? 15_000 : r.company?.pending ? (r.refreshing ? 60_000 : 300_000) : null)
 const filingsAgain = (r: KrFilings) => (r.status === 'loading' ? (r.error ? 15_000 : 3000) : null)
 
 export default function StockPage({ active, t }: { active: boolean; t: ChartTheme }) {
@@ -109,6 +113,8 @@ export default function StockPage({ active, t }: { active: boolean; t: ChartThem
   const report = usePart<ValueReport | undefined>(active ? symbol : null, (s) => fetchValue([symbol], s).then((r) => r[symbol]))
   const risk = usePart<KrRisk | undefined>(active && code ? symbol : null, (s) => fetchKrRisk([symbol], s).then((r) => r[symbol]))
   const events = usePart(active && code ? symbol : null, (s) => fetchKrCompany(code!, end - YEARS + 1, end, s), filingsAgain)
+
+  const cancel = usePart(active && code ? symbol : null, (s) => fetchKrCancelOne(code!, s), cancelAgain)
 
   const ready = screen.data?.status === 'ready' ? screen.data : null
   const row = ready?.companies.find((c) => c.symbol === symbol)
@@ -173,7 +179,7 @@ export default function StockPage({ active, t }: { active: boolean; t: ChartThem
             {code && <Structure part={risk} />}
           </div>
 
-          {code && <Returns part={events} end={end} name={name} t={t} />}
+          {code && <Returns part={events} cancel={cancel.data} end={end} name={name} t={t} />}
           <Business part={report} name={name} t={t} />
         </>
       )}
@@ -323,7 +329,20 @@ function Structure({ part }: { part: Part<KrRisk | undefined> }) {
   )
 }
 
-function Returns({ part, end, name, t }: { part: Part<KrFilings>; end: number; name: string; t: ChartTheme }) {
+function Returns({
+  part,
+  cancel,
+  end,
+  name,
+  t,
+}: {
+  part: Part<KrFilings>
+  cancel: KrCancelOne | null
+  end: number
+  name: string
+  t: ChartTheme
+}) {
+  const own = cancel?.status === 'ready' ? cancel.company : null
   const loaded = part.data
   const ev = loaded?.status === 'ready' ? loaded : null
   const rows = useMemo<KrYear[]>(() => {
@@ -340,7 +359,7 @@ function Returns({ part, end, name, t }: { part: Part<KrFilings>; end: number; n
   return (
     <Panel
       title="주주환원"
-      note={`배당은 사업연도, 자사주는 공시한 해를 기준으로 묶었어요. 위의 환원수익률은 최근 3개 사업연도에 돌려준 금액의 평균 ÷ 현재 시가총액(우선주 포함)이에요. *가 붙은 ${end}년은 아직 끝나지 않은 해예요. 사들인 자사주가 모두 소각된 것은 아니에요. KIND에 배당이 빠진 해는 주당 배당만 네이버 금액으로 적고 차트에서는 뺐어요.`}
+      note={`배당은 사업연도, 자사주는 공시한 해를 기준으로 묶었어요. 위의 환원수익률은 최근 3개 사업연도에 돌려준 금액의 평균 ÷ 현재 시가총액(우선주 포함)이에요. *가 붙은 ${end}년은 아직 끝나지 않은 해예요. 사들인 자사주가 모두 소각된 것은 아니고, 소각 결정도 완료를 뜻하지는 않아요. KIND에 배당이 빠진 해는 주당 배당만 네이버 금액으로 적고 차트에서는 뺐어요.`}
     >
       {part.error ? (
         <p className="muted">{part.error}</p>
@@ -385,6 +404,24 @@ function Returns({ part, end, name, t }: { part: Part<KrFilings>; end: number; n
             </table>
           </div>
         </div>
+      )}
+      {own && own.events.length > 0 && (
+        <details className="stock-filings" key={`${name} cancel`}>
+          <summary>
+            소각 결정 {own.events.length}건
+            {own.preferred_only ? ', 우선주만' : own.ratio != null && `, 발행주식의 ${pct2(own.ratio)}`}
+            {own.pending && ' (공시 확인 중)'}
+          </summary>
+          <div className="table-wrap">
+            <Decisions c={own} />
+          </div>
+        </details>
+      )}
+      {own && !own.events.length && own.pending && <p className="stock-filings muted">소각 공시 확인 중</p>}
+      {own && !own.events.length && !own.pending && own.bought > 0 && (
+        <p className="stock-filings flag-warn">
+          {cancel?.status === 'ready' && cancel.since}년부터 자사주 {moneyShort(own.bought, 'KRW')} 매입, 보통주 소각 결정 없음
+        </p>
       )}
       {ev && ev.treasury.length > 0 && (
         <details className="stock-filings" key={name}>

@@ -584,6 +584,46 @@ export type KrScreen =
 export const screenStuck = (r: KrScreen) => r.status === 'loading' && !!r.error && (r.step === 'finance' || r.done >= r.total)
 export const fetchKrScreen = (signal?: AbortSignal) => getJson<KrScreen>('/api/kr-screen', signal)
 
+export type CancelEvent = {
+  day: string
+  /** common shares */
+  shares: number
+  preferred: number
+  ratio: number | null
+  amount: number | null
+  method: string
+  planned: string | null
+  /** day of the last correction */
+  corrected: string | null
+  id: string
+}
+export type CancelCompany = {
+  code: string
+  symbol: string
+  name: string
+  market: KrMarket
+  market_cap: number
+  bought: number
+  /** null when a filing gives no amount */
+  cancelled: number | null
+  /** shares cancelled ÷ shares bought; null without purchases or before the splits are known */
+  share: number | null
+  /** part of the common shares outstanding that disappears */
+  ratio: number | null
+  preferred_only: boolean
+  /** some of its filings are not read yet */
+  pending: boolean
+  events: CancelEvent[]
+}
+export type KrCancel =
+  | { status: 'loading'; error: string | null }
+  | { status: 'ready'; refreshing: boolean; paused: boolean; left: number; since: number; companies: CancelCompany[] }
+export type KrCancelOne =
+  | { status: 'loading'; error: string | null }
+  | { status: 'ready'; refreshing: boolean; since: number; company: CancelCompany | null }
+export const fetchKrCancelOne = (code: string, signal?: AbortSignal) => getJson<KrCancelOne>(`/api/kr-cancel/${code}`, signal)
+export const fetchKrCancel = (signal?: AbortSignal) => getJson<KrCancel>('/api/kr-cancel', signal)
+
 export const fetchGroups = (signal?: AbortSignal) => getJson<{ groups: GroupRow[]; loading: boolean }>('/api/groups', signal)
 /** Group structures already seen in this visit: shown at once when picked again. */
 const seenGroups = new Map<string, { at: number; g: GroupDetail }>()

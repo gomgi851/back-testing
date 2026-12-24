@@ -15,6 +15,7 @@ import {
 import Builder from './components/Builder'
 import Results from './components/Results'
 import BuybackPage from './pages/BuybackPage'
+import CancelPage from './pages/CancelPage'
 import DividendsPage from './pages/DividendsPage'
 import GroupsPage from './pages/GroupsPage'
 import RankingPage from './pages/RankingPage'
@@ -224,6 +225,12 @@ export default function App() {
       {visited.has('buyback') && (
         <main className="page-main" hidden={page !== 'buyback'}>
           <BuybackPage active={page === 'buyback'} t={theme} />
+          <Footer />
+        </main>
+      )}
+      {visited.has('cancel') && (
+        <main className="page-main" hidden={page !== 'cancel'}>
+          <CancelPage active={page === 'cancel'} />
           <Footer />
         </main>
       )}

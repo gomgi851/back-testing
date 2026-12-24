@@ -205,11 +205,15 @@ def _http() -> requests.Session:
         return _session
 
 
+_pace_lock = threading.Lock()
+
+
 def _pace(site: str) -> None:
-    wait = _last_request.get(site, 0) + REQUEST_GAP - time.monotonic()
-    if wait > 0:
-        time.sleep(wait)
-    _last_request[site] = time.monotonic()
+    """Wait for this request's turn: turns are ``REQUEST_GAP`` apart, whichever thread asks."""
+    with _pace_lock:
+        turn = max(time.monotonic(), _last_request.get(site, 0) + REQUEST_GAP)
+        _last_request[site] = turn
+    time.sleep(max(0.0, turn - time.monotonic()))
 
 
 def _kind_post(path: str, form: dict) -> str:

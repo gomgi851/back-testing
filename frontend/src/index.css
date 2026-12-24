@@ -1174,10 +1174,11 @@ input[type='checkbox'] {
   border-top: 2px dotted var(--text-3);
 }
 .tbl.clickable > tbody > tr[tabindex='0'],
-.screen-tbl > tbody > tr {
+.screen-tbl > tbody > tr,
+.cancel-tbl > tbody > tr:not(.rank-detail-row) {
   cursor: pointer;
 }
-.tbl.clickable > tbody > tr:is([tabindex='0'], .screen-tbl *):hover > * {
+.tbl.clickable > tbody > tr:is([tabindex='0'], .screen-tbl *, .cancel-tbl > tbody > :not(.rank-detail-row)):hover > * {
   background: var(--raise);
 }
 /* selected row: text stays bright, the others step back */
@@ -2551,4 +2552,9 @@ td.groups-issues button:hover {
     overflow-x: auto;
     scrollbar-width: none;
   }
+}
+.row-btn {
+  padding: 0;
+  font-weight: inherit;
+  text-align: left;
 }
