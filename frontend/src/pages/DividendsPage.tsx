@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { fetchDividends, type DividendPayment, type StockDividends } from '../api'
 import { dividendCalendarOption, dpsOption, yieldHistoryOption } from '../charts'
 import EChart from '../components/EChart'
-import { fmtLocal, tone } from '../components/Dividends'
+import { fmtLocal } from '../components/Dividends'
 import { Panel } from '../components/Panel'
 import StockPicker, { usePicked } from '../components/StockPicker'
 import { moneyKo, pct, pct2, type Currency } from '../format'
@@ -155,8 +155,8 @@ export default function DividendsPage({ active, t }: { active: boolean; t: Chart
                             )}
                           </td>
                           <td>{pct2(p.avg_yield_5y)}</td>
-                          <td className={tone(p.growth_5y)}>{pct(p.growth_5y, true)}</td>
-                          <td className={tone(p.growth_10y)}>{pct(p.growth_10y, true)}</td>
+                          <td className={p.growth_5y != null && p.growth_5y < 0 ? 'flag-warn' : ''}>{pct(p.growth_5y, true)}</td>
+                          <td className={p.growth_10y != null && p.growth_10y < 0 ? 'flag-warn' : ''}>{pct(p.growth_10y, true)}</td>
                           <td>
                             {p.increase_streak > 0 ? `${p.increase_streak}년` : '–'}
                             {p.cuts_10y > 0 && <small className="cut"> 삭감 {p.cuts_10y}회/10년</small>}

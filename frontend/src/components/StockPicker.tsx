@@ -122,5 +122,5 @@ export default function StockPicker({
 export function tagOf(symbol: string): string {
   if (symbol.endsWith('.KS')) return '코스피'
   if (symbol.endsWith('.KQ')) return '코스닥'
-  return '미국'
+  return /^[A-Z]+(-[A-Z]+)?$/.test(symbol) ? '미국' : ''
 }

@@ -79,8 +79,17 @@ def test_known_changes_of_stakes():
     day = own.index[30].strftime("%Y-%m-%d")
     h = D.history(100.0, own, [_s("가", 200.0, child)], changed=day)
     assert h["since"] == "stakes" and h["start"] >= day
-    h = D.history(100.0, own, [_s("가", 200.0, child, sold=(day, 20))])
+    h = D.history(100.0, own, [_s("가", 200.0, child, sold=[(day, 20)])])
     assert h["discount"][0] == 0.75 and h["discount"][-1] == 0.5
+    h = D.history(100.0, own, [_s("가", 200.0, child, sold=[(own.index[10].strftime("%Y-%m-%d"), 20), (day, 20)])])
+    assert h["discount"][0] == round(1 - 100 / 600, 4) and 0.75 in h["discount"]
+
+
+def test_todays_values_do_not_replace_last_week():
+    own, child = _df([100] * 20), _df([10] * 20 + [12])["close"]  # 20 days end on a Friday
+    h = D.history(100.0, own, [_s("가", 240.0, child, price=12.0)], price=100.0, last=child.index[-1])
+    assert h["discount"][-2:] == [0.5, round(1 - 100 / 240, 4)]
+    assert h["dates"][-2:] == [own.index[-1].strftime("%Y-%m-%d"), child.index[-1].strftime("%Y-%m-%d")]
 
 
 def test_nothing_held():

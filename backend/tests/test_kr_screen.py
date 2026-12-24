@@ -63,6 +63,53 @@ def test_payment_missing_from_the_table_is_unknown():
     assert c["return_yield"] is c["payout"] is c["return_years"] is c["buyback_share"] is None
 
 
+def test_newly_listed_company_is_averaged_over_its_listed_years():
+    def of(listed, paid, fin=None):
+        c = S.company(U, fin or _fin([8, 10, 12], [100, 100, 100]), paid, TODAY, listed)
+        return c["return_span"], c["return_years"], c["return_yield"] and round(c["return_yield"], 4), c["payout"]
+    assert of("1999-01-01", {2025: (0, 60)}) == (3, 1, 0.02, 0.2)
+    assert of("2025-05-22", {2025: (0, 60)}) == (1, 1, 0.06, 0.6)
+    assert of("2025-02-05", {2024: (0, 30), 2025: (0, 60)}) == (2, 2, 0.045, 0.45)  # listed before the first payment
+    assert of("2024-01-02", {y: (0, 30) for y in [2022, *YEARS]}) == (3, 3, 0.03, 0.3)  # only moved to another market
+    assert of("2026-03-05", {}) == (0, None, None, None)  # not listed in any of the years
+    assert of("2025-12-29", {}) == (0, None, None, None)  # nor for more than a few days
+    assert of("2024-12-23", {2025: (0, 60)}) == (1, 1, 0.06, 0.6)
+    assert of("2025-10-01", {2025: (0, 60)})[0] == 1  # a short first year in which it paid
+    gap = _fin([8, 10, 12], [100, 100, 100])
+    del gap["years"][1]  # 2024 is missing, but not needed
+    assert of("2025-04-04", {2025: (0, 60)}, gap)[0] == 1
+    halves = {"years": [{"year": 2025, "month": 6, "net_income": 1.0}, {"year": 2025, "month": 12, "net_income": 1.0}], "recent": {}}
+    assert of("2025-03-04", {2025: (0, 60)}, halves)[1] is None  # books closed twice a year
+    # a company split off in 2024 has no earlier results
+    young = _fin([8, 10, 12], [100, 100, 100])
+    young["years"] = young["years"][1:]
+    assert of("2024-09-27", {2025: (0, 60)}, young) == (1, 1, 0.06, 0.6)
+    assert of("2024-03-29", {2025: (0, 60)}, young) == (2, 1, 0.03, 0.3)
+    assert of("1999-01-01", {2025: (0, 60)}, young) == of(None, {2025: (0, 60)}, young) == (None,) * 4
+    # dividends from before the listing are not in the filings, and not needed
+    private = _fin([8, 10, 12], [100, 100, 100])
+    private["years"][0]["dps"] = 50.0
+    assert of("2024-06-19", {2025: (0, 60)}, private)[0] == 2
+    # books closed in March: the year that ended before the listing does not count
+    march = _fin([8, 10, 12], [100, 100, 100], months=(3, 3, 3))
+    assert of("2024-11-01", {2025: (0, 60)}, march)[0] == 1
+
+
+def test_half_a_list_of_listing_dates_is_refused(monkeypatch):
+    import pandas as pd
+
+    from app.data import symbols
+
+    def tables(kospi):
+        for market, n in (("KOSPI", kospi), ("KOSDAQ", 1800)):
+            yield market, "", pd.DataFrame({"종목코드": [f"{market[-1]}{i:05}" for i in range(n)], "상장일": ["2020-01-02"] * n})
+    monkeypatch.setattr(symbols, "_krx_tables", lambda: tables(800))
+    assert len(symbols.fetch_listing_dates()) == 2600
+    monkeypatch.setattr(symbols, "_krx_tables", lambda: tables(0))
+    with pytest.raises(ValueError):
+        symbols.fetch_listing_dates()
+
+
 def test_each_company_uses_its_own_latest_reports():
     def fin(*periods):
         return {"years": [{"year": y, "month": m, "roe": y - 2000, "net_income": 10} for y, m in periods], "recent": {}}
@@ -98,6 +145,7 @@ def _market(monkeypatch, fin, refreshing=False):
     monkeypatch.setattr(S.kr_finance.collector, "start", lambda codes: None)
     monkeypatch.setattr(S.kr_finance, "cached", lambda codes: fin)
     monkeypatch.setattr(S.refresh, "background", lambda key, fn: True)
+    monkeypatch.setattr(S, "_listed", lambda codes: {"000009": "2000-01-04"})
 
 
 def test_screen_says_when_prices_are_being_renewed_or_figures_never_came(monkeypatch):

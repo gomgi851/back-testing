@@ -32,10 +32,15 @@ CHANGED = {
     # https://news.bizwatch.co.kr/article/industry/2026/11/24/0010
     "487570": "2026-06-30",
 }
-# (company, holding) -> (day, shares given away then)
+# (company, holding) -> [(day, shares given away then)]
 SOLD = {
     # 18.05% of 두산로보틱스 through a price return swap: https://news.bizwatch.co.kr/article/industry/2025/12/23/0046
-    ("000150", "454910"): ("2026-02-27", 11_700_000),
+    ("000150", "454910"): [("2026-02-27", 11_700_000)],
+    # LG에너지솔루션, twice: https://news.bizwatch.co.kr/article/industry/2025/11/04/0020
+    # https://news.mtn.co.kr/article/2026102817471543055 (the day named beforehand; the stake has fallen since)
+    ("051910", "373220"): [("2025-11-03", 5_750_000), ("2026-11-27", 6_535_939)],
+    # 13.94% of SK바이오팜, 64.02% -> 50.08%: https://www.ibtomato.com/ExternalView.aspx?no=17612&type=1
+    ("034730", "326030"): [("2026-03-30", 10_917_028)],
 }
 LARGE = 0.1  # share of the stakes from which a new listing changes what is being compared
 
@@ -63,14 +68,14 @@ def _base(price: float | None, closes: pd.Series) -> float:
 
 
 def history(cap: float, own: pd.DataFrame, stakes: list[dict], cancelled: list[tuple[str, float]] = (),
-            price: float | None = None, changed: str | None = None) -> dict | None:
+            price: float | None = None, changed: str | None = None, last: pd.Timestamp | None = None) -> dict | None:
     """{"start", "since", "dates", "discount"} of one company, weekly over the last ``YEARS`` years.
 
-    ``stakes``: {"name", "value" (today), "closes", "price" (that value was computed with), "sold": (day,
-    shares given away)}. ``cancelled``: (day, part of the shares) already carried out. ``since`` says why it
+    ``stakes``: {"name", "value" (today), "closes", "price" (that value was computed with), "sold": [(day,
+    shares given away)]}. ``cancelled``: (day, part of the shares) already carried out. ``since`` says why it
     starts later: "split" (its own division), "listed" (its own listing), "stakes" (``changed``: a large
-    purchase) or the name of a large holding that was listed then. The last week holds today's values.
-    Pure function."""
+    purchase) or the name of a large holding that was listed then. The last point holds today's values; it
+    stands at ``last`` if our closes of the company end before that day. Pure function."""
     total = sum(s["value"] for s in stakes)
     if not total or not cap or own.empty:
         return None
@@ -91,15 +96,15 @@ def history(cap: float, own: pd.DataFrame, stakes: list[dict], cancelled: list[t
     held = pd.Series(0.0, index=close.index)
     for s in stakes:
         value = s["value"] * s["closes"] / _base(s.get("price"), s["closes"])
-        if s.get("sold"):
-            day, shares = s["sold"]
+        for day, shares in s.get("sold") or ():
             value = value + shares * s["closes"] * (s["closes"].index < pd.Timestamp(day))
         held += value.reindex(close.index, method="ffill").fillna(0.0)
     worth = cap * close / _base(price, own["close"])
     for day, part in cancelled:
         if part < 1:
             worth[worth.index < pd.Timestamp(day)] /= 1 - part
-    worth.iloc[-1], held.iloc[-1] = cap, total
+    end = max(close.index[-1], last) if last is not None else close.index[-1]
+    worth[end], held[end] = cap, total
     gap = (1 - worth / held)[held > 0]
     weekly = gap.groupby(gap.index.to_period("W")).tail(1)
     if weekly.empty:
@@ -160,7 +165,7 @@ def _get(group: str) -> dict:
     cancels = kr_cancel.overview()
     today = date.today()
     # taken before the prices are read: they may be renewed behind the scenes meanwhile
-    key = (versions(need) if need else (), cancels.get("complete"), today)
+    key = (versions(need) if need else (), cancels.get("complete"), sum(len(c["events"]) for c in cancels.get("companies", [])), today)
     hit = _memo.get(group)
     if hit and hit[0] is g and hit[1] == key and time.time() < hit[2]:
         return hit[3]
@@ -186,9 +191,7 @@ def _get(group: str) -> dict:
                    "price": priced[h["code"]], "sold": SOLD.get((c["code"], h["code"]))} for h in c["holds"]]
         price = priced[c["code"]]
         h = history(c["cap"], found[c["symbol"]], stakes, carried_out(events.get(c["code"], []), c["cap"] / price if price else None, today),
-                    price, CHANGED.get(c["code"]))
-        if h and pd.Timestamp(h["dates"][-1]).to_period("W") == last.to_period("W"):
-            h["dates"][-1] = last.strftime("%Y-%m-%d")  # one last day for all: some prices came a day later
+                    price, CHANGED.get(c["code"]), last)  # one last day for all: some prices came a day later
         if h and max(h["discount"][-52:]) > 0:  # one that lately closed its discount stays in view
             top = c["holds"][0]
             rows.append({"code": c["code"], "symbol": c["symbol"], "name": c["name"], "cap": c["cap"], "stakes": c["listed_stakes"],

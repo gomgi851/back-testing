@@ -565,6 +565,7 @@ export type ScreenCompany = {
   payout: number | null
   /** null: the payments are not in the source, which is not the same as none */
   return_years: number | null
+  return_span: number | null
   buyback_share: number | null
   /** scope: which checks were possible. group: all; float: only the free float */
   risk: { scope: 'group' | 'float' | 'pending'; group: string | null; warnings: { key: string; title: string; value: string }[] }

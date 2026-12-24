@@ -805,7 +805,7 @@ input[type='checkbox'] {
 }
 .run-error {
   margin-bottom: 12px;
-  color: var(--up);
+  color: var(--warn);
   font-size: 14px;
 }
 .spinner {
@@ -1226,7 +1226,7 @@ input[type='checkbox'] {
 }
 .tbl small.cut {
   display: block;
-  color: var(--down);
+  color: var(--warn);
 }
 .inline-details summary {
   list-style: none;
@@ -1592,7 +1592,8 @@ input[type='checkbox'] {
   font-weight: 400;
 }
 .own-node:focus-visible rect {
-  stroke: var(--text-2);
+  stroke: var(--text);
+  stroke-width: 3;
 }
 .own-node.people rect {
   fill: var(--brand-500);
@@ -1611,7 +1612,7 @@ input[type='checkbox'] {
   stroke: var(--warn);
 }
 .own-node.owned rect {
-  stroke: var(--down);
+  stroke: var(--text-2);
 }
 .own-node.dim {
   opacity: 0.35;
@@ -1673,7 +1674,7 @@ input[type='checkbox'] {
   border-radius: 3px;
 }
 .own-legend i.owned {
-  border-color: var(--down);
+  border-color: var(--text-2);
 }
 .own-legend i.listed {
   border-color: var(--listed);
@@ -1819,11 +1820,8 @@ input[type='checkbox'] {
   min-width: 28px;
   margin-left: 6px;
 }
-.rank-tbl small.up {
-  color: var(--up);
-}
-.rank-tbl small.down {
-  color: var(--down);
+.rank-tbl small.rose {
+  color: var(--text);
 }
 .rank-tbl > tbody > tr.rank-detail-row > td {
   padding: 24px 12px 48px;

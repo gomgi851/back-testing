@@ -297,8 +297,8 @@ function StockDividendPanel({ r, port, ccy, t }: { r: BacktestResult; port: Seri
                           </span>
                         )}
                       </td>
-                      <td className={tone(p.growth_5y)}>{pct(p.growth_5y, true)}</td>
-                      <td className={tone(p.growth_10y)}>{pct(p.growth_10y, true)}</td>
+                      <td className={p.growth_5y != null && p.growth_5y < 0 ? 'flag-warn' : ''}>{pct(p.growth_5y, true)}</td>
+                      <td className={p.growth_10y != null && p.growth_10y < 0 ? 'flag-warn' : ''}>{pct(p.growth_10y, true)}</td>
                       <td>
                         {p.increase_streak > 0 ? `${p.increase_streak}년` : '–'}
                         {p.cuts_10y > 0 && <small className="cut"> 삭감 {p.cuts_10y}회/10년</small>}

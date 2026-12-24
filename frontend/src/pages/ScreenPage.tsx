@@ -250,7 +250,7 @@ export default function ScreenPage({ active }: { active: boolean }) {
               </button>
             </span>
           }
-          note={`${ready.priced_at ? `주가는 ${new Date(ready.priced_at * 1000).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric' })}에 받은 값이에요. ` : ''}코스피 상위 500·코스닥 상위 300 중 시가총액 5,000억 원 이상 기업이 대상이에요. PBR과 PER은 현재 주가를 최근 4개 분기 기준 주당 순자산과 순이익으로 나눈 값, 3년 ROE는 회사마다 공시가 끝난 최근 3개 사업연도(12월 결산은 ${ready.years[0]}~${ready.years[2]}년) 평균이에요. 환원수익률은 같은 3년 동안 해마다 자사주를 사고 배당한 금액의 평균 ÷ 현재 시가총액(우선주 포함), 환원율은 3년 환원액 ÷ 3년 순이익이에요. 과거에 돌려준 금액이라 앞으로의 수익률이 아니고, 사들인 자사주가 모두 소각된 것도 아니에요. PBR이 낮은 데에는 이익 감소나 자산 부실 같은 이유가 있을 수 있어요. 구조는 14개 그룹의 상장사만 모두 점검하고, 나머지는 유동주식 비율만 봐요. 확인할 점이 없다는 것이 안전하다는 뜻은 아니에요. 적자이거나 자료가 없으면(배당 자료가 없는 일부 리츠 포함) –로 두고, 조건을 건 항목이 –인 회사는 결과에서 빼요. 분포에서 PBR 0.15~20배, ROE -30~40%를 벗어난 회사는 가장자리에 놓고, 이름은 목록 순서로 앞선 15곳까지 붙여요.`}
+          note={`${ready.priced_at ? `주가는 ${new Date(ready.priced_at * 1000).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric' })}에 받은 값이에요. ` : ''}코스피 상위 500·코스닥 상위 300 중 시가총액 5,000억 원 이상 기업이 대상이에요. PBR과 PER은 현재 주가를 최근 4개 분기 기준 주당 순자산과 순이익으로 나눈 값, 3년 ROE는 회사마다 공시가 끝난 최근 3개 사업연도(12월 결산은 ${ready.years[0]}~${ready.years[2]}년) 평균이에요. 환원수익률은 같은 3년 동안 해마다 자사주를 사고 배당한 금액의 평균 ÷ 현재 시가총액(우선주 포함), 환원율은 3년 환원액 ÷ 3년 순이익이에요. 이 기간에 새로 상장한 회사는 상장한 뒤의 사업연도만으로 계산하고, 상장한 해가 반년이 안 되고 환원도 없으면 그 해를 빼요. 과거에 돌려준 금액이라 앞으로의 수익률이 아니고, 사들인 자사주가 모두 소각된 것도 아니에요. PBR이 낮은 데에는 이익 감소나 자산 부실 같은 이유가 있을 수 있어요. 구조는 14개 그룹의 상장사만 모두 점검하고, 나머지는 유동주식 비율만 봐요. 확인할 점이 없다는 것이 안전하다는 뜻은 아니에요. 적자이거나 자료가 없으면(배당 자료가 없는 일부 리츠 포함) –로 두고, 조건을 건 항목이 –인 회사는 결과에서 빼요. 분포에서 PBR 0.15~20배, ROE -30~40%를 벗어난 회사는 가장자리에 놓고, 이름은 목록 순서로 앞선 15곳까지 붙여요.`}
         >
           {map && (
             <EChart
@@ -329,11 +329,11 @@ function Row({ c, collecting }: { c: ScreenCompany; collecting: boolean }) {
       </td>
       <td className="em">
         {pct2(c.return_yield)}
-        <small className="screen-sub">{c.return_years == null ? '자료 없음' : c.buyback_share == null ? '없음' : c.buyback_share === 0 ? '배당만' : `자사주 ${(c.buyback_share * 100).toFixed(0)}%`}</small>
+        <small className="screen-sub">{c.return_span === 0 ? '새로 상장' : c.return_years == null ? '자료 없음' : c.buyback_share == null ? '없음' : c.buyback_share === 0 ? '배당만' : `자사주 ${(c.buyback_share * 100).toFixed(0)}%`}</small>
       </td>
       <td>
         <span className={c.payout != null && c.payout > 1 ? 'flag-warn' : ''}>{pct(c.payout)}</span>
-        {c.return_years != null && <small className="screen-sub">3년 중 {c.return_years}번</small>}
+        {c.return_years != null && <small className="screen-sub">{c.return_span}년 중 {c.return_years}번</small>}
       </td>
       <td>{times(c.per, 1)}</td>
       <td>{c.debt_ratio == null ? '–' : `${Math.round(c.debt_ratio * 100).toLocaleString()}%`}</td>
@@ -355,10 +355,10 @@ function Row({ c, collecting }: { c: ScreenCompany; collecting: boolean }) {
 
 function downloadCsv(rows: ScreenCompany[]) {
   const n = (v: number | null, k = 1, d = 2) => (v == null ? '' : (v * k).toFixed(d))
-  const head = ['종목코드', '회사', '시장', 'PBR', '3년 ROE(%)', '최근 ROE(%)', '환원수익률(%)', '환원율(%)', '자사주 비중(%)', 'PER', '부채비율(%)', '시가총액(원)', '구조에서 확인할 점']
+  const head = ['종목코드', '회사', '시장', 'PBR', '3년 ROE(%)', '최근 ROE(%)', '환원수익률(%)', '환원율(%)', '환원 계산 기간(년)', '자사주 비중(%)', 'PER', '부채비율(%)', '시가총액(원)', '구조에서 확인할 점']
   const lines = rows.map((c) => [
     `="${c.code}"`, c.name, MARKET_LABEL[c.market], n(c.pbr), n(c.roe, 100), n(c.roe_recent, 100), n(c.return_yield, 100), n(c.payout, 100, 1),
-    n(c.buyback_share, 100, 1), n(c.per), n(c.debt_ratio, 100, 1), c.market_cap.toFixed(0), c.risk.scope === 'pending' ? '미점검' : c.risk.warnings.map((w) => w.title).join(' / '),
+    n(c.return_span || null, 1, 0), n(c.buyback_share, 100, 1), n(c.per), n(c.debt_ratio, 100, 1), c.market_cap.toFixed(0), c.risk.scope === 'pending' ? '미점검' : c.risk.warnings.map((w) => w.title).join(' / '),
   ])
   const csv = [head, ...lines].map((r) => r.map((x) => `"${String(x).replaceAll('"', '""')}"`).join(',')).join('\r\n')
   const a = document.createElement('a')

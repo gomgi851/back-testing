@@ -16,6 +16,7 @@ import logging
 import re
 import threading
 import time
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass, replace
 
 import pandas as pd
@@ -74,8 +75,8 @@ US_EXCHANGES = {"Q": "NASDAQ", "N": "NYSE", "A": "NYSE AMERICAN", "P": "NYSE ARC
 # Sources
 # --------------------------------------------------------------------------- #
 
-def fetch_krx_listed() -> list[SymbolInfo]:
-    out: list[SymbolInfo] = []
+def _krx_tables() -> Iterator[tuple[str, str, pd.DataFrame]]:
+    """(market, Yahoo suffix, KIND's list of its companies)"""
     for market_type, market, suffix in (("stockMkt", "KOSPI", ".KS"), ("kosdaqMkt", "KOSDAQ", ".KQ")):
         r = requests.get(
             "https://kind.krx.co.kr/corpgeneral/corpList.do",
@@ -85,7 +86,24 @@ def fetch_krx_listed() -> list[SymbolInfo]:
         )
         r.raise_for_status()
         r.encoding = "euc-kr"
-        df = pd.read_html(io.StringIO(r.text), converters={"종목코드": str})[0]
+        yield market, suffix, pd.read_html(io.StringIO(r.text), converters={"종목코드": str})[0]
+
+
+def fetch_listing_dates() -> dict[str, str]:
+    """{code: day it was listed}. A move between markets counts as a new listing."""
+    out: dict[str, str] = {}
+    for market, _, df in _krx_tables():
+        found = {str(c).strip().zfill(6): str(d)[:10] for c, d in zip(df["종목코드"], df["상장일"])
+                 if re.match(r"\d{4}-\d{2}-\d{2}", str(d))}
+        if len(found) < {"KOSPI": 600, "KOSDAQ": 1300}[market]:  # 828 and 1,839 in 2026: a part would pass for the whole
+            raise ValueError(f"only {len(found)} listing dates of {market}")
+        out |= found
+    return out
+
+
+def fetch_krx_listed() -> list[SymbolInfo]:
+    out: list[SymbolInfo] = []
+    for market, suffix, df in _krx_tables():
         for name, code in zip(df["회사명"], df["종목코드"]):
             code = str(code).strip().zfill(6)
             out.append(SymbolInfo(code + suffix, code, str(name).strip(), market, "KRW", "STOCK"))

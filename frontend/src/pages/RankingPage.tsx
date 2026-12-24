@@ -638,7 +638,7 @@ function RankMove({ c, hasPrev }: { c: KrCompany; hasPrev: boolean }) {
   const d = c.prev_rank - c.rank
   if (!d) return <small className="rank-move">–</small>
   return (
-    <small className={`rank-move ${d > 0 ? 'up' : 'down'}`} title={`1년 전 ${c.prev_rank}위`}>
+    <small className={`rank-move ${d > 0 ? 'rose' : ''}`} title={`1년 전 ${c.prev_rank}위`}>
       {d > 0 ? '▲' : '▼'}
       {Math.abs(d)}
     </small>

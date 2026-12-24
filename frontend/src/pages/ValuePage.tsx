@@ -190,7 +190,7 @@ export default function ValuePage({ active, t }: { active: boolean; t: ChartThem
                       <td>{pct2(v?.owner_earnings_yield ?? null, false)}</td>
                       <td>{v?.pe ? `${v.pe.toFixed(1)}배` : '–'}</td>
                       <td>{v?.pb ? `${v.pb.toFixed(1)}배` : '–'}</td>
-                      <td className={mos == null ? '' : mos >= 0 ? 'up em' : 'down'}>{mos == null ? '–' : pct(mos, true)}</td>
+                      <td className={mos == null ? '' : mos >= 0 ? 'em' : 'muted'}>{mos == null ? '–' : pct(mos, true)}</td>
                       <td>{pct(r.cagr_10y ?? null, true)}</td>
                     </tr>
                   )
@@ -419,7 +419,7 @@ function IntrinsicValue({ r }: { r: ValueReport }) {
           </div>
           <div>
             <span>안전마진</span>
-            <strong className={mos == null ? '' : mos >= 0 ? 'up' : 'down'}>{mos == null ? '–' : pct(mos, true)}</strong>
+            <strong>{mos == null ? '–' : pct(mos, true)}</strong>
           </div>
           <div>
             <span>안전마진 25% 가격</span>
@@ -429,7 +429,7 @@ function IntrinsicValue({ r }: { r: ValueReport }) {
       </div>
       <div className="table-wrap">
         <table className="tbl sens-tbl">
-          <caption>주당 내재가치 민감도</caption>
+          <caption>주당 내재가치 민감도 (굵은 값은 현재가 이상)</caption>
           <thead>
             <tr>
               <th scope="col">성장률 \ 할인율</th>
@@ -447,7 +447,7 @@ function IntrinsicValue({ r }: { r: ValueReport }) {
                 {ds.map((d) => {
                   const x = perShare(g, d)
                   return (
-                    <td key={d} className={x == null ? '' : x >= price ? 'up' : 'down'}>
+                    <td key={d} className={x != null && x >= price ? 'em' : 'muted'}>
                       {x != null ? fmtLocal(x, ccy) : '–'}
                     </td>
                   )

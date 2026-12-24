@@ -16,7 +16,7 @@ import time
 from datetime import date
 
 from .. import db
-from . import groups, kr_finance, kr_returns, refresh
+from . import groups, kr_finance, kr_returns, refresh, symbols
 
 log = logging.getLogger(__name__)
 
@@ -44,26 +44,49 @@ def _yearly(rows: list[dict]) -> bool:
     return all(b - a == 12 for a, b in zip(months, months[1:]))
 
 
-def company(u: dict, fin: dict | None, returns: dict[int, tuple[float, float]], today: date) -> dict:
+def _since_listing(rows: list[dict], returns: dict[int, tuple[float, float]], listed: str | None) -> list[dict]:
+    """The periods in which the company could return money to the public: all of them, or those that ended
+    after it was listed. Filings from before that day mean that it only moved to another market, or that
+    it paid its new shareholders for the year before. (One that moved and had returned nothing before
+    cannot be told from a new one.) A first period of a few months counts only if money was returned in it."""
+    if not listed:
+        return rows if len(rows) == SPAN else []
+    month = int(listed[:4]) * 12 + int(listed[5:7])
+    paid = min((y for y, r in returns.items() if sum(r) > 0), default=9999)
+    out = [r for r in rows if r["year"] * 12 + r["month"] >= month + 5 or r["year"] >= paid]
+    # fewer periods than usual are fine only for a company that did not exist before them
+    born = rows and month > (rows[0]["year"] - 1) * 12 + rows[0]["month"]
+    return out if len(rows) == SPAN or born else []
+
+
+def company(u: dict, fin: dict | None, returns: dict[int, tuple[float, float]], today: date,
+            listed: str | None = None) -> dict:
     """The figures of one company. ``returns``: {year: (buybacks, dividends)} in won. Pure function."""
     cap = u["market_cap"] + (u.get("pref_cap") or 0.0)  # dividends include those on preferred shares
     recent = (fin or {}).get("recent") or {}
     eps, bps = recent.get("eps"), recent.get("bps")
     rows = _reported((fin or {}).get("years") or [], today)
-    full = len(rows) == SPAN and _yearly(rows) and rows[-1]["year"] >= today.year - 2
+    current = bool(rows) and rows[-1]["year"] >= today.year - 2
+    full = current and len(rows) == SPAN and _yearly(rows)
     years = [r["year"] for r in rows] if full else fiscal_years(today)
     # with equity wiped out, return on equity and debt to equity lose their meaning
     sound = [(r.get("debt_ratio") or 0) >= 0 and (r.get("bps") is None or r["bps"] > 0) for r in rows]
     roes = [r.get("roe") for r in rows] if all(sound) else [None]
     recovering = not all(sound[-1:])  # equity is only just positive again: the ratio would be huge
-    incomes = [r.get("net_income") for r in rows]
 
-    buyback = sum(returns.get(y, (0.0, 0.0))[0] for y in years)
-    dividend = sum(returns.get(y, (0.0, 0.0))[1] for y in years)
+    ends = [r["year"] * 12 + r["month"] for r in rows]
+    regular = all(b - a >= 12 for a, b in zip(ends, ends[1:]))  # a year may be missing before the listing
+    public = _since_listing(rows, returns, listed) if current and regular else []
+    public = public if _yearly(public) else []
+    fresh = not public and listed is not None and int(listed[:4]) >= fiscal_years(today)[-1]
+    incomes = [r.get("net_income") for r in public]
+    paid = [returns.get(r["year"], (0.0, 0.0)) for r in public]
+    buyback = sum(b for b, _ in paid)
+    dividend = sum(d for _, d in paid)
     total = buyback + dividend
     # KIND's table leaves out some trusts and funds: a payment it does not show is unknown, not zero
-    known = full and all(returns.get(y, (0.0, 0.0))[1] > 0 or not r.get("dps") for y, r in zip(years, rows))
-    income = sum(incomes) if full and None not in incomes else None
+    known = bool(public) and all(d > 0 or not r.get("dps") for (_, d), r in zip(paid, public))
+    income = sum(incomes) if public and None not in incomes else None
     debt = next((r.get("debt_ratio") for r in reversed(rows)), None)
     return {
         "code": u["code"], "symbol": f"{u['code']}.{'KS' if u['market'] == 'kospi' else 'KQ'}",
@@ -73,9 +96,10 @@ def company(u: dict, fin: dict | None, returns: dict[int, tuple[float, float]], 
         "roe": sum(roes) / len(roes) / 100 if full and None not in roes else None,
         "roe_recent": eps / bps if not recovering and eps is not None and bps and bps > 0 else None,
         "debt_ratio": debt / 100 if debt is not None and debt >= 0 else None,
-        "return_yield": total / SPAN / cap if known and cap > 0 else None,
+        "return_yield": total / len(public) / cap if known and cap > 0 else None,
         "payout": total / income if known and income and income > 0 else None,
-        "return_years": sum(1 for y in years if sum(returns.get(y, (0.0, 0.0))) > 0) if known else None,
+        "return_years": sum(1 for p in paid if sum(p) > 0) if known else None,
+        "return_span": len(public) if known else 0 if fresh else None,  # 0: listed too lately to tell
         "years": years,
         "buyback_share": buyback / total if known and total > 0 else None,
     }
@@ -98,6 +122,23 @@ def _risk(code: str, owners: dict[str, dict], structures: dict[str, dict | None]
     found = groups.signals(code, structure, own)
     return {"scope": "group" if structure else "float", "group": group,
             "warnings": [{k: s[k] for k in ("key", "title", "value")} for s in found if s["status"] == "warn"]}
+
+
+LISTED_KEY = "krx:listed"
+LISTED_AGE = 3 * 86400
+
+
+def _collect_listed() -> None:
+    db.kv_set(LISTED_KEY, json.dumps({"t": time.time(), "data": symbols.fetch_listing_dates()}))
+
+
+def _listed(codes: list[str]) -> dict[str, str]:
+    """{code: listing day}, empty until it has been read once. Read again sooner when one of ``codes`` is new."""
+    box = json.loads(db.kv_get(LISTED_KEY) or "{}")
+    data = box.get("data") or {}
+    if time.time() - box.get("t", 0) > (LISTED_AGE if all(c in data for c in codes) else 6 * 3600):
+        refresh.background("listed", _collect_listed)
+    return data
 
 
 OWN_AGE = 14 * 86400  # shareholders change slowly; group members are renewed more often by ``groups``
@@ -174,7 +215,8 @@ def _build(today: date, repricing: bool) -> tuple[dict, bool]:
     old = sorted((c for c in codes if c in owners and now - owners[c]["t"] > OWN_AGE and now > _tried.get(c, 0.0)), key=lambda c: owners[c]["t"])[:60]
     if missing or old:
         refresh.background("owners", lambda: _collect_owners(missing + old))
-    asking = bool(missing) and not refresh.failing("owners")
+    listed = _listed(codes)
+    asking = bool(missing) and not refresh.failing("owners") or not listed and not refresh.failing("listed")
     structures: dict[str, dict | None] = {}
     for g in {groups.GROUP_OF[c] for c in codes if c in groups.GROUP_OF}:
         try:
@@ -189,7 +231,8 @@ def _build(today: date, repricing: bool) -> tuple[dict, bool]:
     for r in data["dividends"]:
         returns.setdefault(r["kcode"], {}).setdefault(r["year"], [0.0, 0.0])[1] += r["total"]
     tables = {c: b["data"] for c, b in owners.items()}
-    companies = [company(u, fin.get(u["code"]), {y: tuple(v) for y, v in returns.get(u["code"][:5], {}).items()}, today)
+    companies = [company(u, fin.get(u["code"]), {y: tuple(v) for y, v in returns.get(u["code"][:5], {}).items()}, today,
+                         listed.get(u["code"]))
                  | {"risk": _risk(u["code"], tables, structures)} for u in chosen]
     out = {
         "status": "ready", "refreshing": repricing or collecting or asking, "years": fiscal_years(today),
