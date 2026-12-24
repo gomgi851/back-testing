@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   fetchKrCancelOne,
+  fetchKrTreasuryOne,
+  type OwnShares,
   fetchKrValueupOne,
   type KrValueupOne,
   fetchKrCompany,
@@ -18,6 +20,7 @@ import {
 } from '../api'
 import { krYearlyOption, ownerEarningsOption, qualityOption } from '../charts'
 import EChart from '../components/EChart'
+import { heldText } from '../components/OwnShares'
 import { Panel } from '../components/Panel'
 import { tagOf } from '../components/StockPicker'
 import SymbolSearch from '../components/SymbolSearch'
@@ -121,6 +124,8 @@ export default function StockPage({ active, t }: { active: boolean; t: ChartThem
 
   const cancel = usePart(active && code ? symbol : null, (s) => fetchKrCancelOne(code!, s), cancelAgain)
 
+  const held = usePart(active && code ? symbol : null, (s) => fetchKrTreasuryOne(code!, s), (r) => (r.status === 'loading' ? 15_000 : r.refreshing ? 60_000 : null))
+
   const plan = usePart(active && code ? symbol : null, (s) => fetchKrValueupOne(code!, s), planAgain)
 
   const ready = screen.data?.status === 'ready' ? screen.data : null
@@ -186,7 +191,7 @@ export default function StockPage({ active, t }: { active: boolean; t: ChartThem
             {code && <Structure part={risk} />}
           </div>
 
-          {code && <Returns part={events} cancel={cancel.data} end={end} name={name} t={t} />}
+          {code && <Returns part={events} cancel={cancel.data} held={held.data?.status === 'ready' ? held.data.company : null} end={end} name={name} t={t} />}
           {code && <Promised data={plan.data} />}
           <Business part={report} name={name} t={t} />
         </>
@@ -340,12 +345,14 @@ function Structure({ part }: { part: Part<KrRisk | undefined> }) {
 function Returns({
   part,
   cancel,
+  held,
   end,
   name,
   t,
 }: {
   part: Part<KrFilings>
   cancel: KrCancelOne | null
+  held: OwnShares | null
   end: number
   name: string
   t: ChartTheme
@@ -412,6 +419,13 @@ function Returns({
             </table>
           </div>
         </div>
+      )}
+      {held && (
+        <p className="stock-filings">
+          보유 자사주 {heldText(held)}
+          {!!held.decided && `, 소각 결정 ${pct2(held.decided)}`}
+          {held.checking ? ' (소각 결정분 확인 중)' : held.undecided != null && `, 결정 없음 ${pct2(held.undecided)}`}
+        </p>
       )}
       {own && own.events.length > 0 && (
         <details className="stock-filings" key={`${name} cancel`}>

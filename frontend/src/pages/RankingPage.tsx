@@ -462,6 +462,7 @@ function CompanyDetail({
       .catch((e) => (e as Error).name !== 'AbortError' && setErr((e as Error).message))
     return () => ctl.abort()
   }, [c.code, start, end])
+  const from = c.listed && c.listed > `${start}-01-01` ? c.listed : `${start}-01-01` // no prices before the listing
   const option = useMemo(() => krYearlyOption(c.yearly, metricEnd, t), [c.yearly, metricEnd, t])
 
   const parts: [string, string, string][] = [
@@ -495,9 +496,9 @@ function CompanyDetail({
           <button
             type="button"
             className="ghost-btn"
-            onClick={() => sendToBacktest({ name: c.name, assets: [toAsset(c)], start: `${start}-01-01` })}
+            onClick={() => sendToBacktest({ name: c.name, assets: [toAsset(c)], start: from })}
           >
-            {start}년부터 백테스트
+            {from.slice(0, 4)}년부터 백테스트
           </button>
         </div>
       </div>

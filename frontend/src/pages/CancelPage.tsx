@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { fetchKrCancel, type CancelCompany, type KrCancel } from '../api'
+import { HELD_COLS, HeldPanel, type HeldKey } from '../components/OwnShares'
 import { Panel, Seg } from '../components/Panel'
 import { moneyShort, pct, pct2 } from '../format'
 import { navigate, onNavigate, pageOf } from '../router'
@@ -12,21 +13,26 @@ const COLS: [SortKey, string][] = [
   ['share', '매입 대비 소각'],
   ['day', '최근 결정'],
 ]
-type View = 'all' | 'cancelled' | 'kept'
+type View = 'held' | 'all' | 'cancelled' | 'kept'
 const PAGE = 50
 
 const VIEWS: [View, string][] = [
+  ['held', '보유 자사주'],
   ['all', '전체'],
   ['cancelled', '소각 결정'],
   ['kept', '매입만 하고 소각 결정 없음'],
 ]
-type Settings = { v: View; sort: SortKey }
-const DEFAULTS: Settings = { v: 'all', sort: 'ratio' }
+/** The two tables have their own columns, so each view keeps to the orders it knows. */
+type Settings = { v: View; sort: SortKey | HeldKey }
+const DEFAULTS: Settings = { v: 'held', sort: 'undecided' }
+const FIRST: Record<View, SortKey | HeldKey> = { held: 'undecided', all: 'ratio', cancelled: 'ratio', kept: 'bought' }
 
 function fromUrl(): Settings | null {
   const q = new URLSearchParams(location.search)
   if (!q.has('v') && !q.has('sort')) return null
-  return { v: VIEWS.find(([k]) => k === q.get('v'))?.[0] ?? DEFAULTS.v, sort: COLS.find(([k]) => k === q.get('sort'))?.[0] ?? DEFAULTS.sort }
+  const v = VIEWS.find(([k]) => k === q.get('v'))?.[0] ?? 'all' // links from before the view of holdings may name the order only
+  const known: [SortKey | HeldKey, string][] = v === 'held' ? HELD_COLS : COLS
+  return { v, sort: known.find(([k]) => k === q.get('sort'))?.[0] ?? (v === 'held' ? 'undecided' : 'ratio') }
 }
 
 const sortValue = (c: CancelCompany, k: SortKey): number | string | null => (k === 'day' ? c.events[0]?.day ?? null : c[k])
@@ -35,7 +41,8 @@ export default function CancelPage({ active }: { active: boolean }) {
   const [data, setData] = useState<KrCancel | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [cfg, setCfg] = useState<Settings>(() => (active && fromUrl()) || DEFAULTS)
-  const { v: view, sort } = cfg
+  const view = cfg.v
+  const sort = (view === 'held' ? 'ratio' : cfg.sort) as SortKey
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(PAGE)
   const [open, setOpen] = useState<string | null>(null)
@@ -103,7 +110,7 @@ export default function CancelPage({ active }: { active: boolean }) {
           label="보기"
           value={view}
           onChange={(v) => {
-            setCfg({ v, sort: v === 'kept' ? 'bought' : 'ratio' })
+            setCfg({ v, sort: FIRST[v] })
             setLimit(PAGE)
           }}
           options={VIEWS}
@@ -114,11 +121,14 @@ export default function CancelPage({ active }: { active: boolean }) {
         </label>
       </div>
 
-      {error && <p className="run-error">{error}</p>}
-      {!ready && !error && (
+      {view === 'held' && (
+        <HeldPanel active={active} query={query} sort={cfg.sort as HeldKey} onSort={(k) => setCfg({ v: 'held', sort: k })} filings={ready?.companies ?? []} />
+      )}
+      {view !== 'held' && error && <p className="run-error">{error}</p>}
+      {view !== 'held' && !ready && !error && (
         <p className="muted center">{data?.status === 'loading' && data.error ? '공시 자료를 받지 못했어요. 잠시 뒤 다시 받아요.' : '공시 자료를 모으는 중…'}</p>
       )}
-      {ready && (
+      {view !== 'held' && ready && (
         <Panel
           title={`${rows.length.toLocaleString()}곳`}
           aside={(ready.left > 0 || ready.paused) && <span className="panel-aside">

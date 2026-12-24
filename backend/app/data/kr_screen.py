@@ -44,6 +44,21 @@ def _yearly(rows: list[dict]) -> bool:
     return all(b - a == 12 for a, b in zip(months, months[1:]))
 
 
+def _own_shares(rows: list[dict], held: float | None = None) -> float:
+    """What to multiply the recent earnings per share by before dividing them by the book value per share.
+    The source counts the shares a company holds of itself in the first but not in the second, so the
+    quotient is too low for a company with many of them. The yearly return on equity shows by how much; the
+    smaller one of two years, as new shares within a year move it too. ``held``: the part it holds now, at
+    most; what it has cancelled since the last report no longer counts."""
+    found = []
+    for a, b in zip(rows, rows[1:]):
+        if (b["year"] - a["year"]) * 12 + b["month"] - a["month"] != 12 or None in (b.get("roe"), b.get("eps"), b.get("bps"), a.get("bps")):
+            continue
+        if b["eps"] and abs(b["roe"]) >= 2 and a["bps"] > 0 and b["bps"] > 0:  # rounding blurs smaller ones
+            found.append(b["roe"] / 100 * (a["bps"] + b["bps"]) / 2 / b["eps"])
+    return min(max(min(found[-2:], default=1.0), 1.0), 3.0 if held is None else 1 / (1 - min(held, 0.9)))
+
+
 def _since_listing(rows: list[dict], returns: dict[int, tuple[float, float]], listed: str | None) -> list[dict]:
     """The periods in which the company could return money to the public: all of them, or those that ended
     after it was listed. Filings from before that day mean that it only moved to another market, or that
@@ -60,7 +75,7 @@ def _since_listing(rows: list[dict], returns: dict[int, tuple[float, float]], li
 
 
 def company(u: dict, fin: dict | None, returns: dict[int, tuple[float, float]], today: date,
-            listed: str | None = None) -> dict:
+            listed: str | None = None, held: float | None = None) -> dict:
     """The figures of one company. ``returns``: {year: (buybacks, dividends)} in won. Pure function."""
     cap = u["market_cap"] + (u.get("pref_cap") or 0.0)  # dividends include those on preferred shares
     recent = (fin or {}).get("recent") or {}
@@ -94,7 +109,7 @@ def company(u: dict, fin: dict | None, returns: dict[int, tuple[float, float]], 
         "pbr": u["price"] / bps if bps and bps > 0 else None,
         "per": u["price"] / eps if eps and eps > 0 else None,
         "roe": sum(roes) / len(roes) / 100 if full and None not in roes else None,
-        "roe_recent": eps / bps if not recovering and eps is not None and bps and bps > 0 else None,
+        "roe_recent": eps * _own_shares(rows, held) / bps if not recovering and eps is not None and bps and bps > 0 else None,
         "debt_ratio": debt / 100 if debt is not None and debt >= 0 else None,
         "return_yield": total / len(public) / cap if known and cap > 0 else None,
         "payout": total / income if known and income and income > 0 else None,
@@ -110,6 +125,14 @@ def _owners() -> dict[str, dict]:
     with db.connect() as conn:
         rows = conn.execute("SELECT k, v FROM kv WHERE k >= 'own:' AND k < 'own;'").fetchall()
     return {k[4:]: b for k, b in ((k, json.loads(v)) for k, v in rows) if b.get("v") == groups._VERSION}
+
+
+def _held() -> dict[str, float]:
+    """{code: the part of its shares that a company holds itself, or the upper limit}, as far as ``kr_treasury`` has read it."""
+    with db.connect() as conn:
+        rows = conn.execute("SELECT k, v FROM kv WHERE k >= 'tsy:' AND k < 'tsy;'").fetchall()
+    found = {k[4:]: json.loads(v) for k, v in rows}
+    return {c: b["under"] if b["shares"] is None else b["shares"] / b["issued"] for c, b in found.items()}
 
 
 def _risk(code: str, owners: dict[str, dict], structures: dict[str, dict | None]) -> dict:
@@ -231,8 +254,9 @@ def _build(today: date, repricing: bool) -> tuple[dict, bool]:
     for r in data["dividends"]:
         returns.setdefault(r["kcode"], {}).setdefault(r["year"], [0.0, 0.0])[1] += r["total"]
     tables = {c: b["data"] for c, b in owners.items()}
+    held = _held()
     companies = [company(u, fin.get(u["code"]), {y: tuple(v) for y, v in returns.get(u["code"][:5], {}).items()}, today,
-                         listed.get(u["code"]))
+                         listed.get(u["code"]), held.get(u["code"]))
                  | {"risk": _risk(u["code"], tables, structures)} for u in chosen]
     out = {
         "status": "ready", "refreshing": repricing or collecting or asking, "years": fiscal_years(today),

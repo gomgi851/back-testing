@@ -626,6 +626,38 @@ export type KrCancelOne =
 export const fetchKrCancelOne = (code: string, signal?: AbortSignal) => getJson<KrCancelOne>(`/api/kr-cancel/${code}`, signal)
 export const fetchKrCancel = (signal?: AbortSignal) => getJson<KrCancel>('/api/kr-cancel', signal)
 
+/** Shares a company holds of itself; the parts are fractions of the common shares issued. */
+export type OwnShares = {
+  code: string
+  symbol: string
+  name: string
+  market: KrMarket
+  market_cap: number
+  /** null when the source has no room for it: then only the upper limit `under` is known */
+  shares: number | null
+  ratio: number | null
+  under: number | null
+  /** decided to cancel, still among the shares issued; null while checking */
+  decided: number | null
+  planned: string | null
+  /** null while the holding is unknown or checking */
+  undecided: number | null
+  /** the filings and the holding do not fit together (yet) */
+  checking: boolean
+  value: number | null
+  promise: string | null
+  /** false while its plan is still being read */
+  promise_known: boolean
+}
+export type KrTreasury =
+  | { status: 'loading'; done: number; total: number; error: string | null }
+  | { status: 'ready'; refreshing: boolean; none: number; read_at: number; companies: OwnShares[] }
+export type KrTreasuryOne =
+  | { status: 'loading'; error: string | null }
+  | { status: 'ready'; refreshing: boolean; company: OwnShares | null }
+export const fetchKrTreasury = (signal?: AbortSignal) => getJson<KrTreasury>('/api/kr-treasury', signal)
+export const fetchKrTreasuryOne = (code: string, signal?: AbortSignal) => getJson<KrTreasuryOne>(`/api/kr-treasury/${code}`, signal)
+
 export type PlanMetric = 'roe' | 'payout' | 'return' | 'pbr'
 /** day: of the first version; corrected: of the last correction */
 export type PlanRef = { id: string; day: string; corrected: string | null; kind: 'plan' | 'progress' | 'restated' | 'short' }

@@ -53,6 +53,19 @@ def test_wiped_out_equity_has_no_roe():
     assert c["debt_ratio"] is None and c["roe_recent"] is None
 
 
+def test_recent_roe_counts_a_companys_own_shares_once():
+    fin = _fin([8, 10, 12], [1, 1, 1], eps=10.0, bps=200.0)
+    assert S._own_shares(fin["years"]) == 1.0
+    # a quarter of the shares held by the company: 100 earned per 1,000 of equity is 1 a share of 100, 13.33 of 75
+    for r, eps, bps in zip(fin["years"], (0.8, 1.0, 1.2), (12.5, 40 / 3, 40 / 3)):
+        r |= {"eps": eps, "bps": bps}
+    assert S._own_shares(fin["years"]) == pytest.approx(1.2917, abs=1e-3)
+    assert S.company(U, fin, {}, TODAY)["roe_recent"] == pytest.approx(0.05 * 1.2917, abs=1e-4)
+    assert S._own_shares(fin["years"], 0.01) == pytest.approx(1.0101, abs=1e-4)  # cancelled since
+    fin["years"][1]["eps"] = 2.0  # one odd year is not trusted
+    assert S._own_shares(fin["years"]) == 1.0
+
+
 def test_payment_missing_from_the_table_is_unknown():
     fin = _fin([8, 10, 12], [100, 100, 100])
     for r in fin["years"]:

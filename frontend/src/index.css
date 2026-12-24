@@ -2639,3 +2639,47 @@ td.groups-issues button:hover {
 .gap-tbl th.gap-range > span:first-child {
   margin-right: 128px;
 }
+
+/* ---- shares a company holds of itself ------------------------------------- */
+.own-bar {
+  position: relative;
+  display: flex;
+  width: 180px;
+  height: 10px;
+  margin-left: auto;
+  border-radius: 2px;
+  background: var(--raise);
+}
+.own-bar i,
+.own-key i {
+  background: var(--text-3);
+}
+.own-bar .decided,
+.own-key .decided {
+  background: var(--brand-500);
+}
+.own-bar.unsure i {
+  opacity: 0.45;
+}
+.own-promise {
+  margin-top: 12px;
+}
+.own-bar i + i {
+  box-shadow: inset 1px 0 var(--bg);
+}
+.own-bar b {
+  position: absolute;
+  right: -10px;
+  top: -7px;
+  color: var(--text-3);
+}
+.own-key {
+  white-space: nowrap;
+}
+.own-key i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-left: 10px;
+  border-radius: 2px;
+}
