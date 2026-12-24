@@ -2177,3 +2177,65 @@ input[type='checkbox'] {
     font-size: 14px;
   }
 }
+
+.drawdown-wrap {
+  container-type: inline-size;
+}
+.drawdowns td > span[aria-hidden] {
+  display: none;
+}
+@container (max-width: 608px) {
+  .tbl.drawdowns,
+  .drawdowns thead,
+  .drawdowns tbody {
+    display: block;
+  }
+  .drawdowns tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 14px 0;
+    row-gap: 10px;
+    border-bottom: 1px solid var(--line);
+  }
+  .drawdowns thead tr {
+    padding: 6px 0 10px;
+  }
+  .drawdowns tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .table-wrap > .tbl.drawdowns > * > tr > :first-child {
+    position: static;
+  }
+  .table-wrap .tbl.drawdowns tr > * {
+    padding: 0;
+    min-width: 0;
+    border: 0;
+    white-space: normal;
+  }
+  .drawdowns thead th:nth-child(n+2):nth-child(-n+4) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .drawdowns tbody td:nth-child(-n+4) {
+    grid-row: 2;
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  .drawdowns tr > :is(:nth-child(5), :nth-child(3)) {
+    text-align: center;
+  }
+  .drawdowns tbody td:nth-child(2) {
+    text-align: left;
+  }
+  .drawdowns td > span[aria-hidden] {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--text-3);
+  }
+  .drawdowns .tag-open {
+    margin-left: 0;
+  }
+}

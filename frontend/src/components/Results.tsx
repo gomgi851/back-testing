@@ -489,29 +489,26 @@ function AssetTable({ r }: { r: BacktestResult }) {
 function DrawdownTable({ s }: { s: SeriesResult }) {
   if (!s.drawdowns.length) return <p className="muted">하락 구간이 없어요.</p>
   return (
-    <div className="table-wrap">
-      <table className="tbl">
-        <thead>
-          <tr>
-            <th scope="col">낙폭</th>
-            <th scope="col">고점</th>
-            <th scope="col">저점</th>
-            <th scope="col">회복</th>
-            <th scope="col">하락 기간</th>
-            <th scope="col">회복 기간</th>
+    <div className="table-wrap drawdown-wrap">
+      <table className="tbl drawdowns" role="table" aria-label="큰 하락 구간">
+        <thead role="rowgroup">
+          <tr role="row">
+            {['낙폭', '고점', '저점', '회복', '하락 기간', '회복 기간'].map((label) => (
+              <th key={label} role="columnheader" scope="col">{label}</th>
+            ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {s.drawdowns.map((d) => (
-            <tr key={d.peak}>
-              <th scope="row" className="em">
+            <tr key={d.peak} role="row">
+              <th scope="row" role="rowheader" className="em">
                 {pct(d.depth)}
               </th>
-              <td>{d.peak}</td>
-              <td>{d.trough}</td>
-              <td>{d.recovery ?? <span className="tag-open">진행 중</span>}</td>
-              <td>{days(d.decline_days)}</td>
-              <td>{days(d.recovery_days)}</td>
+              <td role="cell"><span aria-hidden="true">고점</span>{d.peak}</td>
+              <td role="cell"><span aria-hidden="true">저점</span>{d.trough}</td>
+              <td role="cell"><span aria-hidden="true">회복</span>{d.recovery ?? <span className="tag-open">진행 중</span>}</td>
+              <td role="cell">{days(d.decline_days)}</td>
+              <td role="cell">{days(d.recovery_days)}</td>
             </tr>
           ))}
         </tbody>
