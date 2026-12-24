@@ -1,4 +1,4 @@
-import type { KrRankPoint, KrYear, ValueYear, BacktestResult, DividendProfile, Fundamentals, SeriesResult } from './api'
+import type { SplitCase, KrRankPoint, KrYear, ValueYear, BacktestResult, DividendProfile, Fundamentals, SeriesResult } from './api'
 import type { EChartsOption } from './components/EChart'
 import { money, moneyShort, pct, type Currency } from './format'
 import type { ChartTheme } from './theme'
@@ -556,5 +556,43 @@ export function ownerEarningsOption(rows: ValueYear[], ccy: Currency, t: ChartTh
     xAxis: xAxis(t, years, true),
     yAxis: yAxis(t, (v) => moneyShort(v, ccy)),
     series: [bar('순이익', rows.map((r) => r.net_income), 0), bar('오너 어닝', rows.map((r) => r.owner_earnings), 3)],
+  }
+}
+
+/** Shareholders' value after a corporate split vs KOSPI, 100 = last close before the announcement. */
+export function splitOption(c: SplitCase, t: ChartTheme): EChartsOption {
+  const line = (name: string, data: number[], color: string, mark = false) => ({
+    name,
+    type: 'line' as const,
+    data,
+    showSymbol: false,
+    lineStyle: { width: 2, color },
+    itemStyle: { color },
+    ...(mark && c.listed
+      ? {
+          markLine: {
+            symbol: 'none',
+            silent: true,
+            lineStyle: { color: t.textMuted, type: [4, 3], width: 1 },
+            label: { formatter: '신설회사 상장', color: t.textMuted, fontSize: 11, fontFamily: t.mono, position: 'end', rotate: 0 },
+            data: [{ xAxis: c.chart.dates.find((d) => d >= c.listed!) }],
+          },
+        }
+      : {}),
+  })
+  return {
+    ...base(t),
+    grid: { left: 8, right: 44, top: 36, bottom: 28 },
+    legend: legend(t),
+    tooltip: {
+      ...tooltip(t, crosshair(t)),
+      formatter: (ps: TipParam[]) => tipRows(ps, (v) => v.toFixed(1), String(ps[0]?.axisValue ?? '')),
+    },
+    xAxis: xAxis(t, c.chart.dates),
+    yAxis: yAxis(t, (v) => String(Math.round(v)), { scale: true }),
+    series: [
+      line(c.kind === 'spinoff' ? '받은 주식까지 합친 가치' : `${c.parent_name} 주가`, c.chart.holder, t.series[0], true),
+      line('코스피', c.chart.kospi, t.series[3]),
+    ],
   }
 }

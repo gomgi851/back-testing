@@ -2841,3 +2841,218 @@ body {
 .verdict .score-track {
   width: 72px;
 }
+
+/* ---- business groups ---- */
+.check-value.sm {
+  font-size: 15px;
+  line-height: 1.45;
+}
+.groups-tbl td {
+  white-space: nowrap;
+}
+.own-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 18px 0 8px;
+  font-size: 13px;
+}
+.own-head h4 {
+  margin: 0;
+  font-size: 15px;
+}
+.own-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  margin-bottom: 12px;
+}
+.own-svg {
+  display: block;
+  margin: 0 auto;
+}
+.own-node {
+  cursor: pointer;
+  outline: none;
+}
+.own-node rect {
+  fill: var(--panel-2);
+  stroke: var(--line-2);
+}
+.own-node.people rect {
+  fill: var(--accent-dim);
+  stroke: rgba(255, 176, 32, 0.5);
+}
+.own-node:hover rect,
+.own-node:focus-visible rect,
+.own-node.on rect {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+}
+.own-node.dim text {
+  opacity: 0.35;
+}
+.own-node.dim rect {
+  stroke-opacity: 0.4;
+}
+.own-node text {
+  text-anchor: middle;
+}
+.own-name {
+  fill: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+.own-sub {
+  fill: var(--text-3);
+  font-size: 11.5px;
+}
+.own-edge path {
+  fill: none;
+  stroke: var(--line-2);
+  stroke-width: 1;
+}
+.own-edge.main path {
+  stroke: #66707e;
+  stroke-width: 1.5;
+}
+.own-edge.dim {
+  opacity: 0.25;
+}
+.own-edge.loop path {
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.own-edge.on path {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.own-edge text {
+  fill: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  text-anchor: middle;
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 4px;
+}
+.own-card,
+.callout {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel-2);
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  font-size: 14px;
+}
+.own-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.own-card-head strong {
+  font-size: 16px;
+}
+.own-card-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 28px;
+}
+.own-card h5 {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+.own-card ul,
+.callout ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.own-card li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+}
+.own-card li small {
+  margin-left: 6px;
+  color: var(--text-3);
+}
+.callout li {
+  margin-top: 4px;
+  color: var(--text-2);
+}
+.callout li b {
+  color: var(--text);
+}
+.split-lead {
+  margin: 0 0 12px;
+  font-size: 14.5px;
+  color: var(--text-2);
+}
+.split-lead b {
+  color: var(--text);
+}
+.link-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.check-card.issue .check-title {
+  flex: none;
+}
+.check-card.issue .issue-fact {
+  color: var(--accent);
+  font-size: 13px;
+}
+.check-card.issue p {
+  font-size: 13.5px;
+  color: var(--text-2);
+}
+.check-card.issue .issue-check {
+  margin-top: auto;
+  padding-top: 8px;
+  color: var(--text-3);
+}
+.rules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.rules li {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.rules li:first-child {
+  border-top: 0;
+}
+.rules time {
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 14px;
+}
+.rules p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: var(--text-2);
+}
+.rules a,
+.sub-chart p a {
+  color: var(--accent);
+}
+@media (max-width: 760px) {
+  .own-card-cols {
+    grid-template-columns: 1fr;
+  }
+  .own-svg {
+    margin: 0;
+  }
+}

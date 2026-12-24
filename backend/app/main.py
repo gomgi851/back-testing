@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config
-from .data import fundamentals, kr_returns, prices, value
+from .data import fundamentals, groups, kr_returns, prices, splitoffs, value
 from .data.symbols import symbol_index
 from .engine import dividends as DV
 from .engine.backtest import BacktestError, run_backtest
@@ -199,6 +199,37 @@ def get_value(symbols: str = Query(..., max_length=400, description="쉼표로 �
     for sym, v in items.items():
         v["name"] = _display_name(sym)
     return {"items": items}
+
+
+@app.get("/api/groups")
+def get_groups() -> dict:
+    """Headline structure numbers per business group (``loading`` while data is being fetched)."""
+    return groups.overview()
+
+
+@app.get("/api/groups/{group}")
+def get_group(group: str) -> dict:
+    """Ownership links, listed stakes and look-through stakes of one business group."""
+    if group not in groups.GROUPS:
+        raise HTTPException(404, "없는 그룹입니다.")
+    try:
+        return groups.get(group)
+    except Exception as e:  # network or layout problem at the source
+        log.warning("group %s failed: %s", group, e)
+        raise HTTPException(502, "지분 정보를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.") from e
+
+
+@app.get("/api/splits")
+def get_splits() -> dict:
+    """Case studies: what shareholders got after physical split-offs and spin-offs."""
+    return {"cases": [c | {"parent_name": _display_name(c["parent"])} for c in splitoffs.studies()]}
+
+
+@app.get("/api/kr-risk")
+def get_kr_risk(symbols: str = Query(..., max_length=400, description="쉼표로 구분한 종목 코드")) -> dict:
+    """Korean-market warning signs (split-offs, duplicate listing, control gap) per Korean symbol."""
+    items = {s: groups.risk(s) for s in _parse_symbols(symbols)}
+    return {"items": {s: r for s, r in items.items() if r}}
 
 
 @app.get("/api/symbol/{symbol}")

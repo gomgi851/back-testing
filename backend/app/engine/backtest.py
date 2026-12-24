@@ -21,6 +21,7 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
+from ..data import splitoffs
 from ..data.prices import FX_SYMBOL, DataNotFound, PriceHistory, clean_spikes, currency_of
 from ..schemas import BENCHMARKS, BacktestRequest
 from . import dividends as DV
@@ -149,6 +150,9 @@ def _data_warnings(symbol: str, df: pd.DataFrame, calendar: pd.DatetimeIndex) ->
         if big_div.any():
             ds = ", ".join(_fmt(d) for d in w.index[big_div][:3])
             out.append(f"{symbol}: 주가 대비 매우 큰 배당이 기록되어 있습니다 ({ds}). 특별배당이거나 데이터 오류일 수 있습니다.")
+    spin = splitoffs.spin_note(symbol, calendar[0], calendar[-1])
+    if spin:
+        out.append(spin)
     last = df.index[-1]
     if (calendar[-1] - last).days > 10:
         out.append(

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { fetchValue, type ValueCheck, type ValueReport } from '../api'
+import { fetchKrRisk, fetchValue, type KrRisk, type ValueCheck, type ValueReport } from '../api'
 import { ownerEarningsOption, qualityOption } from '../charts'
 import EChart from '../components/EChart'
 import { fmtLocal } from '../components/Dividends'
 import { Panel } from '../components/Panel'
 import StockPicker, { usePicked } from '../components/StockPicker'
 import { moneyShort, pct, type Currency } from '../format'
+import { navigate } from '../router'
 import type { ChartTheme } from '../theme'
 
 const DEFAULTS = ['KO', 'AAPL', '005930.KS', 'GOOGL']
@@ -85,6 +86,21 @@ export default function ValuePage({ active, t }: { active: boolean; t: ChartThem
     return () => ctl.abort()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, active])
+
+  // ownership-related warning signs exist for Korean stocks only
+  const [risks, setRisks] = useState<Record<string, KrRisk | null>>({})
+  const krKey = symbols.filter((s) => /\.(KS|KQ)$/.test(s)).join(',')
+  useEffect(() => {
+    if (!active || !krKey) return
+    const missing = krKey.split(',').filter((s) => !(s in risks))
+    if (!missing.length) return
+    const ctl = new AbortController()
+    fetchKrRisk(missing, ctl.signal)
+      .then((items) => setRisks((r) => ({ ...r, ...Object.fromEntries(missing.map((s) => [s, items[s] ?? null])) })))
+      .catch(() => {}) // extra information: the checklist works without it
+    return () => ctl.abort()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [krKey, active])
 
   const name = (s: string) => data[s]?.name ?? names[s] ?? s.replace(/\.(KS|KQ)$/, '')
   const rows = symbols.map((s) => data[s]).filter(Boolean) as ValueReport[]
@@ -189,7 +205,7 @@ export default function ValuePage({ active, t }: { active: boolean; t: ChartThem
         </Panel>
       )}
 
-      {cur && <ValueDetail key={cur.symbol} r={cur} t={t} />}
+      {cur && <ValueDetail key={cur.symbol} r={cur} t={t} risk={risks[cur.symbol] ?? null} />}
     </div>
   )
 }
@@ -209,7 +225,40 @@ function ScoreBar({ r }: { r: ValueReport }) {
   )
 }
 
-function ValueDetail({ r, t }: { r: ValueReport; t: ChartTheme }) {
+/** Ownership and listing-structure signs, kept out of the Buffett score. */
+function RiskSignals({ risk }: { risk: KrRisk }) {
+  const warns = risk.signals.filter((s) => s.status === 'warn').length
+  return (
+    <div className="sub-chart">
+      <div className="sub-chart-head">
+        <h4>한국 주식 구조 점검</h4>
+        <span className="muted">{warns ? `주의 ${warns}개` : '눈에 띄는 위험 신호 없음'} · 버핏 점수에는 넣지 않아요</span>
+        {risk.group && (
+          <button type="button" className="ghost-btn sm" onClick={() => navigate('/groups', `?g=${risk.group}`)}>
+            {risk.group_name} 그룹 구조 보기 →
+          </button>
+        )}
+      </div>
+      <div className="checklist">
+        {risk.signals.map((s) => (
+          <div key={s.key} className={`check-card ${s.status === 'warn' ? 'warn' : 'pass'}`}>
+            <div className="check-head">
+              <span className="check-icon" aria-hidden>
+                {s.status === 'warn' ? '!' : '✓'}
+              </span>
+              <span className="check-title">{s.title}</span>
+              <span className="check-status">{s.status === 'warn' ? '주의' : '양호'}</span>
+            </div>
+            <strong className="check-value sm">{s.value}</strong>
+            <p>{s.why}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function ValueDetail({ r, t, risk }: { r: ValueReport; t: ChartTheme; risk: KrRisk | null }) {
   const ccy = ccyOf(r)
   const v = r.valuation
   const rows = r.annual ?? []
@@ -256,6 +305,8 @@ function ValueDetail({ r, t }: { r: ValueReport; t: ChartTheme }) {
           </div>
         ))}
       </div>
+
+      {risk && risk.signals.length > 0 && <RiskSignals risk={risk} />}
 
       <div className="sub-chart-grid">
         <div className="sub-chart">

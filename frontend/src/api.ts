@@ -429,3 +429,92 @@ export async function fetchValue(symbols: string[], signal?: AbortSignal): Promi
   if (!res.ok) throw new Error(await parseError(res))
   return (await res.json()).items
 }
+
+// ---- business groups (ownership and listing structure) ----
+
+export type GroupRow = {
+  id: string
+  name: string
+  ready: boolean
+  listed?: number
+  loops?: number
+  total_cap?: number
+  double_counted?: number | null
+  head?: string | null
+  family_direct?: number | null
+  family_look_through?: number | null
+  control?: number | null
+  root?: { code: string; symbol: string; name: string; cap: number; listed_stakes: number; listed_ratio: number | null } | null
+}
+
+export type GroupCompany = {
+  code: string
+  symbol: string
+  name: string
+  cap: number
+  level: number
+  parent: string | null
+  control: number | null
+  float: number | null
+  person: number
+  foundation: number
+  unlisted: number
+  nps: number | null
+  look_through: number
+  listed_stakes: number
+  listed_ratio: number | null
+  holders: { name: string; code: string | null; pct: number; kind: string }[]
+  holds: { code: string; name: string; pct: number; value: number }[]
+}
+
+export type GroupDetail = {
+  id: string
+  name: string
+  root: string
+  companies: GroupCompany[]
+  edges: { from: string; to: string; pct: number }[]
+  loops: string[][]
+  missing: string[]
+  total_cap: number
+  double_counted: number | null
+  head: string | null
+  family_direct: number | null
+  family_look_through: number | null
+  control: number | null
+}
+
+export type SplitReturn = { holder: number | null; kospi: number | null; excess: number | null }
+export type SplitCase = {
+  id: string
+  kind: 'physical' | 'spinoff'
+  group: string
+  parent: string
+  parent_name: string
+  child: string | null
+  child_name: string
+  business: string
+  announced: string
+  listed: string | null
+  note: string
+  source: string
+  base_date: string
+  last_date: string
+  returns: Record<'m6' | 'y1' | 'y3' | 'now', SplitReturn>
+  child_return: number | null
+  chart: { dates: string[]; holder: number[]; kospi: number[] }
+}
+
+export type RiskSignal = { key: string; title: string; status: 'ok' | 'warn'; value: string; why: string }
+export type KrRisk = { symbol: string; group: string | null; group_name: string | null; signals: RiskSignal[] }
+
+async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(url, { signal })
+  if (!res.ok) throw new Error(await parseError(res))
+  return res.json()
+}
+
+export const fetchGroups = (signal?: AbortSignal) => getJson<{ groups: GroupRow[]; loading: boolean }>('/api/groups', signal)
+export const fetchGroup = (id: string, signal?: AbortSignal) => getJson<GroupDetail>(`/api/groups/${id}`, signal)
+export const fetchSplits = (signal?: AbortSignal) => getJson<{ cases: SplitCase[] }>('/api/splits', signal).then((r) => r.cases)
+export const fetchKrRisk = (symbols: string[], signal?: AbortSignal) =>
+  getJson<{ items: Record<string, KrRisk> }>(`/api/kr-risk?symbols=${encodeURIComponent(symbols.join(','))}`, signal).then((r) => r.items)

@@ -16,6 +16,7 @@ import Builder from './components/Builder'
 import Results from './components/Results'
 import BuybackPage from './pages/BuybackPage'
 import DividendsPage from './pages/DividendsPage'
+import GroupsPage from './pages/GroupsPage'
 import RankingPage from './pages/RankingPage'
 import ValuePage from './pages/ValuePage'
 import { PAGES, navigate, onBacktestLoad, useRoute, type Page } from './router'
@@ -182,6 +183,12 @@ export default function App() {
           <Footer />
         </main>
       )}
+      {visited.has('groups') && (
+        <main className="page-main" hidden={page !== 'groups'}>
+          <GroupsPage active={page === 'groups'} t={theme} />
+          <Footer />
+        </main>
+      )}
       {visited.has('dividends') && (
         <main className="page-main" hidden={page !== 'dividends'}>
           <DividendsPage active={page === 'dividends'} t={theme} />
@@ -207,7 +214,7 @@ export default function App() {
 function Footer() {
   return (
     <footer className="footer mono">
-      DATA: Yahoo Finance · KRX KIND · Naver · NASDAQ Trader — 투자 판단의 근거로 사용하지 마세요.
+      DATA: Yahoo Finance · KRX KIND · Naver · WiseReport · NASDAQ Trader — 투자 판단의 근거로 사용하지 마세요.
     </footer>
   )
 }
