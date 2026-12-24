@@ -2442,3 +2442,35 @@ input[type='checkbox'] {
     grid-column: 3 / 5;
   }
 }
+
+/* flagged companies in the group comparison: each opens the diagram on that company */
+.groups-tbl :is(th, td).groups-issues {
+  text-align: left;
+  white-space: normal;
+  min-width: 190px;
+}
+/* keep room for the arrow, so that sorting does not shift the columns */
+.groups-tbl .sort-btn:not(.on) > span {
+  display: inline;
+  visibility: hidden;
+}
+.own-focus:focus {
+  outline: none;
+}
+td.groups-issues button {
+  display: block;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+td.groups-issues button b {
+  color: var(--warn);
+  font-weight: 500;
+}
+td.groups-issues button:hover {
+  text-decoration: underline;
+}

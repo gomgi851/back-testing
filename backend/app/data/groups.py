@@ -504,6 +504,12 @@ def _load_all() -> None:
         _loading.release()
 
 
+def _issues(d: dict) -> list[dict]:
+    """The group's companies with a flagged piece of news, listed ones first; ``code`` is None for an unlisted one."""
+    return [{"code": x.get("code"), "name": x["name"], "status": x["news"]["status"]}
+            for x in d["companies"] + d["unlisted"] if x["news"] and x["news"]["status"]]
+
+
 def overview() -> dict:
     """Headline numbers per group; groups not loaded yet are fetched in the background."""
     rows, waiting = [], False
@@ -516,7 +522,7 @@ def overview() -> dict:
         root = next((c for c in d["companies"] if c["code"] == d["root"]), None)
         rows.append({k: d[k] for k in ("id", "name", "total_cap", "double_counted", "head", "family_direct",
                                        "family_look_through", "control")}
-                    | {"ready": True, "listed": len(d["companies"]), "loops": len(d["loops"]),
+                    | {"ready": True, "listed": len(d["companies"]), "loops": len(d["loops"]), "issues": _issues(d),
                        "root": root and {k: root[k] for k in ("code", "symbol", "name", "cap", "listed_stakes", "listed_ratio")}})
     if waiting and not _loading.locked():
         threading.Thread(target=_load_all, name="groups", daemon=True).start()

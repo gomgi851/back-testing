@@ -114,6 +114,14 @@ def test_notable_unlisted_companies():
     assert d["companies"][0]["look_through"] == 10.0  # drawing them changes no metric
 
 
+def test_issues_list_flagged_companies_only():
+    market = {"000670": {"name": "영풍", "cap": 10.0}, "010130": {"name": "고려아연", "cap": 100.0}}
+    d = G.analyze("youngpoong", market, {"000670": _own(("장세준", 20.0)), "010130": _own(("와이피씨", 25.0))})
+    assert G._issues(d) == [{"code": "010130", "name": "고려아연", "status": "경영권 분쟁"}]  # YPC's news has no status
+    d = G.analyze("sk", {"034730": {"name": "SK", "cap": 1.0}}, {"034730": _own(("최태원", 18.0))})
+    assert {"code": None, "name": "솔리다임", "status": "상장 중단"} in G._issues(d)
+
+
 def test_unlisted_tables_are_consistent():
     codes = {c for g in G.GROUPS.values() for c in g["members"]}
     for name, owners in G.UNLISTED.items():

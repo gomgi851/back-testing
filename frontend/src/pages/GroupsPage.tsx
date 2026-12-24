@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { fetchGroup, fetchGroups, fetchSplits, type GroupCompany, type GroupDetail, type UnlistedCompany, type CompanyNews, type GroupRow, type SplitCase } from '../api'
 import { splitOption } from '../charts'
 import EChart from '../components/EChart'
@@ -29,10 +29,21 @@ export default function GroupsPage({ active, t }: { active: boolean; t: ChartThe
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [id, setId] = useState(() => groupFromUrl() || 'samsung')
+  const shown = useRef(id)
+  shown.current = id
+  const [view, setView] = useState<View>('map')
+  // the company selected in the diagram; kept here so that it survives a change of tab
+  const [sel, setSel] = useState<string | null>(null)
+  // set when the company was picked from the comparison: its card is then brought into view
+  const jump = useRef(false)
 
   // a link such as /groups?g=lg picks the group, also when the page is already open
   useEffect(() => {
-    if (active && groupFromUrl()) setId(groupFromUrl())
+    const g = groupFromUrl()
+    if (!active || !g || g === shown.current) return
+    setId(g)
+    setSel(null)
+    setView('map')
   }, [active])
 
   // the first visit fetches every group in the background; poll until all are ready
@@ -62,9 +73,11 @@ export default function GroupsPage({ active, t }: { active: boolean; t: ChartThe
     }
   }, [active, loading])
 
-  const [view, setView] = useState<View>('map')
-  const pick = (g: string) => {
+  const [sort, setSort] = useState<SortKey>('cap')
+  const pick = (g: string, company: string | null = null) => {
     setId(g)
+    setSel(company)
+    jump.current = company != null
     setView('map')
     history.replaceState(null, '', `/groups?g=${g}`)
   }
@@ -93,10 +106,10 @@ export default function GroupsPage({ active, t }: { active: boolean; t: ChartThe
               </button>
             ))}
           </div>
-          <GroupPanel key={id} id={id} active={active} />
+          <GroupPanel key={id} id={id} active={active} sel={sel} onSelect={setSel} jump={jump} />
         </>
       )}
-      {view === 'compare' && <Overview rows={rows} loading={loading} id={id} onPick={pick} />}
+      {view === 'compare' && <Overview rows={rows} loading={loading} id={id} sort={sort} onSort={setSort} onPick={pick} />}
       {view === 'splits' && <Splits active={active} t={t} />}
       {view === 'issues' && (
         <>
@@ -108,46 +121,78 @@ export default function GroupsPage({ active, t }: { active: boolean; t: ChartThe
   )
 }
 
-function Overview({ rows, loading, id, onPick }: { rows: GroupRow[]; loading: boolean; id: string; onPick: (g: string) => void }) {
+type SortKey = 'listed' | 'cap' | 'dup' | 'control' | 'look' | 'gap' | 'loops' | 'holding' | 'issues'
+const COLS: [SortKey, string, (r: GroupRow) => number | null | undefined][] = [
+  ['listed', '상장사', (r) => r.listed],
+  ['cap', '시가총액 합', (r) => r.total_cap],
+  ['dup', '중복 계산', (r) => r.double_counted],
+  ['control', '지배 지분', (r) => (r.head ? r.control : null)],
+  ['look', '개인 실질 지분', (r) => (r.head ? r.family_look_through : null)],
+  ['gap', '차이', (r) => (r.head && r.control != null && r.family_look_through != null ? r.control - r.family_look_through : null)],
+  ['loops', '순환출자', (r) => r.loops],
+  ['holding', '상장 지분 ÷ 시총', (r) => r.root?.listed_ratio],
+  ['issues', '쟁점', (r) => r.issues?.length],
+]
+
+function Overview({
+  rows,
+  loading,
+  id,
+  sort,
+  onSort,
+  onPick,
+}: {
+  rows: GroupRow[]
+  loading: boolean
+  id: string
+  sort: SortKey
+  onSort: (k: SortKey) => void
+  onPick: (g: string, company?: string) => void
+}) {
+  const value = COLS.find(([k]) => k === sort)![2]
+  const gapOf = COLS.find(([k]) => k === 'gap')![2]
+  // largest first; ties by size, groups without the figure last
+  const sorted = [...rows].sort((a, b) => (value(b) ?? -Infinity) - (value(a) ?? -Infinity) || (b.total_cap ?? 0) - (a.total_cap ?? 0))
   return (
     <Panel
       title="그룹 비교"
       aside={loading && rows.length > 0 ? <span className="panel-aside">지분 자료 받는 중… {rows.filter((r) => r.ready).length}/{rows.length}</span> : undefined}
-      note="중복 계산은 그룹 시가총액 중 같은 그룹의 다른 상장사가 들고 있는 몫이에요. 지배 지분은 최대주주와 특수관계인의 합계, 실질 지분은 개인(총수 일가·임원)의 몫을 상장 계열사 지분을 따라 끝까지 계산한 값이고 둘 다 시가총액으로 가중 평균했어요. 비상장사를 거친 지분은 주주가 확인된 곳(HD현대사이트솔루션·한화자산운용·한화임팩트·한화에너지)만 넣어서 실질 지분은 실제보다 낮을 수 있어요."
+      note="중복 계산은 그룹 시가총액 중 같은 그룹의 다른 상장사가 들고 있는 몫이에요. 지배 지분은 최대주주와 특수관계인의 합계, 실질 지분은 개인(총수 일가·임원)의 몫을 상장 계열사 지분을 따라 끝까지 계산한 값이고 둘 다 시가총액으로 가중 평균했어요. 차이는 지배 지분에서 개인 실질 지분을 뺀 값이에요. 비상장사를 거친 지분은 주주가 확인된 곳만 넣어서 실질 지분은 실제보다 낮을 수 있어요."
     >
       <div className="table-wrap">
         <table className="tbl clickable groups-tbl">
           <thead>
             <tr>
               <th scope="col">그룹</th>
-              <th scope="col">상장사</th>
-              <th scope="col">시가총액 합</th>
-              <th scope="col">중복 계산</th>
-              <th scope="col">지배 지분</th>
-              <th scope="col">개인 실질 지분</th>
-              <th scope="col">순환출자</th>
-              <th scope="col">상장 지분 ÷ 시총</th>
+              {COLS.map(([k, label]) => (
+                <th key={k} scope="col" className={k === 'issues' ? 'groups-issues' : undefined} aria-sort={sort === k ? 'descending' : 'none'}>
+                  <button type="button" className={`sort-btn ${sort === k ? 'on' : ''}`} onClick={() => onSort(k)}>
+                    {label}
+                    <span aria-hidden>▼</span>
+                  </button>
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody>
             {!rows.length && (
               <tr>
-                <td colSpan={8} className="muted center">
+                <td colSpan={COLS.length + 1} className="muted center">
                   {loading ? '불러오는 중…' : '자료가 없어요.'}
                 </td>
               </tr>
             )}
-            {rows.map((r) => (
+            {sorted.map((r) => (
               <tr
                 key={r.id}
                 className={r.id === id ? 'focus' : ''}
                 tabIndex={0}
                 onClick={() => onPick(r.id)}
-                onKeyDown={(e) => e.key === 'Enter' && onPick(r.id)}
+                onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && onPick(r.id)}
               >
                 <th scope="row">{r.name}</th>
                 {!r.ready ? (
-                  <td colSpan={7} className="muted center">
+                  <td colSpan={COLS.length} className="muted center">
                     {loading ? '지분 자료 받는 중…' : '자료를 받지 못했어요'}
                   </td>
                 ) : (
@@ -157,6 +202,7 @@ function Overview({ rows, loading, id, onPick }: { rows: GroupRow[]; loading: bo
                     <td>{share(r.double_counted)}</td>
                     <td>{r.head ? p1(r.control) : <span className="muted">총수 없음</span>}</td>
                     <td>{r.head ? p1(r.family_look_through) : '–'}</td>
+                    <td>{gapOf(r) == null ? '–' : `${gapOf(r)!.toFixed(1)}%p`}</td>
                     <td>{r.loops ? <span className="flag-badge">! {r.loops}개</span> : <span className="muted">없음</span>}</td>
                     <td>
                       {r.root ? (
@@ -165,6 +211,24 @@ function Overview({ rows, loading, id, onPick }: { rows: GroupRow[]; loading: bo
                         </>
                       ) : (
                         '–'
+                      )}
+                    </td>
+                    <td className="groups-issues">
+                      {r.issues?.length ? (
+                        r.issues.map((s) => (
+                          <button
+                            key={s.name}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              onPick(r.id, s.code ?? unlistedId(s.name))
+                            }}
+                          >
+                            {s.name} <b>{s.status}</b>
+                          </button>
+                        ))
+                      ) : (
+                        <span className="muted">–</span>
                       )}
                     </td>
                   </>
@@ -178,10 +242,22 @@ function Overview({ rows, loading, id, onPick }: { rows: GroupRow[]; loading: bo
   )
 }
 
-function GroupPanel({ id, active }: { id: string; active: boolean }) {
+function GroupPanel({
+  id,
+  active,
+  sel,
+  onSelect,
+  jump,
+}: {
+  id: string
+  active: boolean
+  sel: string | null
+  onSelect: (company: string | null) => void
+  jump: { current: boolean }
+}) {
   const [g, setG] = useState<GroupDetail | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [sel, setSel] = useState<string | null>(null)
+  const card = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!active || g) return
     const ctl = new AbortController()
@@ -190,6 +266,12 @@ function GroupPanel({ id, active }: { id: string; active: boolean }) {
       .catch((e) => (e as Error).name !== 'AbortError' && setError((e as Error).message || '불러오지 못했어요.'))
     return () => ctl.abort()
   }, [id, active, g])
+  useEffect(() => {
+    if (!g || !jump.current) return
+    jump.current = false
+    card.current?.focus({ preventScroll: true })
+    card.current?.scrollIntoView({ block: 'nearest' })
+  }, [g, jump])
 
   if (!g)
     return (
@@ -241,9 +323,11 @@ function GroupPanel({ id, active }: { id: string; active: boolean }) {
       <div className="own-head">
         <h4>지분 구조도</h4>
       </div>
-      <OwnershipChart g={g} selected={sel} onSelect={setSel} />
-      {cur && <CompanyCard c={cur} />}
-      {curUnlisted && <UnlistedCard u={curUnlisted} names={names} />}
+      <OwnershipChart g={g} selected={sel} onSelect={onSelect} />
+      <div ref={card} className="own-focus" tabIndex={-1}>
+        {cur && <CompanyCard c={cur} />}
+        {curUnlisted && <UnlistedCard u={curUnlisted} names={names} />}
+      </div>
 
       {discounted.length > 0 && (
         <div className="callout">
@@ -279,8 +363,8 @@ function GroupPanel({ id, active }: { id: string; active: boolean }) {
                 key={c.code}
                 className={c.code === sel ? 'focus' : ''}
                 tabIndex={0}
-                onClick={() => setSel(c.code === sel ? null : c.code)}
-                onKeyDown={(e) => e.key === 'Enter' && setSel(c.code === sel ? null : c.code)}
+                onClick={() => onSelect(c.code === sel ? null : c.code)}
+                onKeyDown={(e) => e.key === 'Enter' && onSelect(c.code === sel ? null : c.code)}
               >
                 <th scope="row" className="name-cell">
                   <span>

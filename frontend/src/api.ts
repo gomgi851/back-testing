@@ -447,6 +447,8 @@ export type GroupRow = {
   ready: boolean
   listed?: number
   loops?: number
+  /** companies with a flagged piece of news; code is null for an unlisted one */
+  issues?: { code: string | null; name: string; status: string }[]
   total_cap?: number
   double_counted?: number | null
   head?: string | null
