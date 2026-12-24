@@ -471,11 +471,21 @@ export type GroupCompany = {
   foundation: number
   unlisted: number
   nps: number | null
+  news?: CompanyNews | null
   look_through: number
   listed_stakes: number
   listed_ratio: number | null
   holders: { name: string; code: string | null; pct: number; kind: string }[]
   holds: { code: string; name: string; pct: number; value: number }[]
+}
+
+export type CompanyNews = { status: string | null; text: string; date: string; source: string }
+export type UnlistedCompany = {
+  name: string
+  owner: string | null
+  pct: number | null
+  others: { code: string; pct: number | null }[]
+  news?: CompanyNews | null
 }
 
 export type GroupDetail = {
@@ -485,7 +495,7 @@ export type GroupDetail = {
   companies: GroupCompany[]
   edges: { from: string; to: string; pct: number }[]
   /** unlisted companies in the diagram; owner (the largest): a listed code, another unlisted name or 'people'; others: further listed owners */
-  unlisted?: { name: string; owner: string | null; pct: number | null; others: { code: string; pct: number }[] }[]
+  unlisted?: UnlistedCompany[]
   loops: string[][]
   missing: string[]
   total_cap: number

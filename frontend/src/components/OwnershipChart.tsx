@@ -12,9 +12,9 @@ const TRUNK = 8
 const PAD = 16
 const PEOPLE = 'people'
 
-type Node = { id: string; name: string; sub: string; pct: number | null; x: number; y: number; loop: boolean; unlisted?: boolean }
+type Node = { id: string; name: string; sub: string; pct: number | null; x: number; y: number; loop: boolean; unlisted?: boolean; issue?: boolean; alert?: boolean }
 type Link = { from: string; to: string; d: string }
-type Stake = { from: string; to: string; pct: number }
+type Stake = { from: string; to: string; pct: number | null }
 
 /**
  * Ownership tree, owners on top: every company hangs on its largest listed owner (or on the unlisted
@@ -53,16 +53,16 @@ export default function OwnershipChart({ g, selected, onSelect }: { g: GroupDeta
           {nodes.map((n) => {
             const role = n.id === selected ? 'on' : owners.has(n.id) ? 'owner' : owned.has(n.id) ? 'owned' : selected ? 'dim' : ''
             const sub =
-              role === 'owner' ? `주주 · ${owners.get(n.id)!.toFixed(1)}%` : role === 'owned' ? `보유 · ${owned.get(n.id)!.toFixed(1)}%` : n.sub
+              role === 'owner' ? stakeText('주주', owners.get(n.id)) : role === 'owned' ? stakeText('보유', owned.get(n.id)) : n.sub
             return (
               <g
                 key={n.id}
-                className={`own-node ${role} ${n.id === PEOPLE ? 'people' : n.unlisted ? 'unlisted' : ''}`}
+                className={`own-node ${role} ${n.id === PEOPLE ? 'people' : n.unlisted ? 'unlisted' : ''} ${n.issue ? 'issue' : ''}`}
                 transform={`translate(${n.x},${n.y})`}
                 tabIndex={0}
                 role="button"
                 aria-pressed={n.id === selected}
-                aria-label={[n.name, n.id === PEOPLE ? '' : n.unlisted ? '비상장·기타' : '상장', sub].filter(Boolean).join(' ')}
+                aria-label={[n.name, n.id === PEOPLE ? '' : n.unlisted ? '비상장·기타' : '상장', sub, n.alert ? '쟁점 있음' : ''].filter(Boolean).join(' ')}
                 onClick={() => toggle(n.id)}
                 onKeyDown={(ev) => {
                   if (ev.key !== 'Enter' && ev.key !== ' ') return
@@ -83,9 +83,10 @@ export default function OwnershipChart({ g, selected, onSelect }: { g: GroupDeta
                     {n.pct.toFixed(1)}%
                   </text>
                 )}
-                {n.loop && (
+                {(n.loop || n.alert) && (
                   <text className="own-loop" x={W - 11} y={19}>
-                    ↺
+                    {n.loop && '↺'}
+                    {n.alert && '!'}
                   </text>
                 )}
               </g>
@@ -113,31 +114,40 @@ export default function OwnershipChart({ g, selected, onSelect }: { g: GroupDeta
             <b>↺</b> 순환출자
           </span>
         )}
+        {nodes.some((n) => n.alert) && (
+          <span>
+            <b>!</b> 쟁점
+          </span>
+        )}
       </p>
     </>
   )
 }
 
+const stakeText = (label: string, pct: number | null | undefined) => (pct == null ? label : `${label} · ${pct.toFixed(1)}%`)
+/** Id of an unlisted company in the chart; listed ones use their code. */
+export const unlistedId = (name: string) => `via:${name}`
+
 function layout(g: GroupDetail) {
-  type Item = Pick<GroupDetail['companies'][number], 'code' | 'name' | 'cap' | 'person' | 'parent'> & { known?: boolean; unlisted?: boolean }
+  type Item = Pick<GroupDetail['companies'][number], 'code' | 'name' | 'cap' | 'person' | 'parent'> & { known?: boolean; unlisted?: boolean; status?: string | null }
   const drawn = g.unlisted ?? []
   const names = new Set(drawn.map((u) => u.name))
-  const idOf = (name: string) => `via:${name}`
+  const idOf = unlistedId
   const between = new Map<string, Item>(
     drawn.map((u) => {
       const parent = !u.owner || u.owner === PEOPLE ? null : names.has(u.owner) ? idOf(u.owner) : u.owner
-      return [idOf(u.name), { code: idOf(u.name), name: u.name, cap: 0, person: u.owner === PEOPLE ? (u.pct ?? 0) : 0, parent, known: u.owner != null, unlisted: true }]
+      return [idOf(u.name), { code: idOf(u.name), name: u.name, cap: 0, person: u.owner === PEOPLE ? (u.pct ?? 0) : 0, parent, known: u.owner != null, unlisted: true, status: u.news?.status }]
     }),
   )
-  const edges = [...g.edges]
+  const edges: Stake[] = [...g.edges]
   for (const u of drawn) {
     const item = between.get(idOf(u.name))!
-    if (item.parent) edges.push({ from: item.parent, to: item.code, pct: u.pct ?? 0 })
+    if (item.parent) edges.push({ from: item.parent, to: item.code, pct: u.pct })
     for (const o of u.others) edges.push({ from: o.code, to: item.code, pct: o.pct })
   }
   const listed = g.companies.map((c): Item => {
     for (const h of c.holders) if (h.kind === 'company' && names.has(h.name)) edges.push({ from: idOf(h.name), to: c.code, pct: h.pct })
-    const item = { code: c.code, name: c.name, cap: c.cap, person: c.person, parent: c.parent }
+    const item = { code: c.code, name: c.name, cap: c.cap, person: c.person, parent: c.parent, status: c.news?.status }
     if (!c.via || !names.has(c.via.name)) return item
     // unlisted owners are placed by the size of what hangs on them
     for (let u = between.get(idOf(c.via.name)); u; u = u.parent ? between.get(u.parent) : undefined) u.cap += c.cap
@@ -163,14 +173,14 @@ function layout(g: GroupDetail) {
   const links: Link[] = []
   const placed = new Set<string>()
   let bottom = 0
-  const pctOf = (from: string, to: string) => edges.find((e) => e.from === from && e.to === to)?.pct ?? 0
+  const pctOf = (from: string, to: string) => edges.find((e) => e.from === from && e.to === to)?.pct ?? null
   const kidsOf = (code: string) => byCap.filter((k) => parentOf.get(k.code) === code && !placed.has(k.code))
   const add = (code: string, x: number, y: number, pct: number | null) => {
     const c = info.get(code)!
     placed.add(code)
     bottom = Math.max(bottom, y + H)
-    const sub = c.unlisted ? (c.known ? '비상장' : '비상장·기타 법인') : moneyShort(c.cap, 'KRW')
-    nodes.push({ id: code, name: c.name, sub, pct, x, y, loop: closesLoop.has(code), unlisted: !!c.unlisted })
+    const sub = c.unlisted ? (c.status ?? (c.known ? '비상장' : '비상장·기타 법인')) : moneyShort(c.cap, 'KRW')
+    nodes.push({ id: code, name: c.name, sub, pct, x, y, loop: closesLoop.has(code), unlisted: !!c.unlisted, issue: !!c.status && c.unlisted, alert: !!c.status && !c.unlisted })
   }
 
   /** Place a company and everything below it from ``left`` on; returns the width used and its centre. */
@@ -233,7 +243,7 @@ function layout(g: GroupDetail) {
 
   const stakes: Stake[] = [
     ...(family.length ? byCap.filter((c) => c.person >= 0.1).map((c) => ({ from: PEOPLE, to: c.code, pct: c.person })) : []),
-    ...edges.filter((e) => e.pct >= 0.1),
+    ...edges.filter((e) => e.pct == null || e.pct >= 0.1),
   ]
   return { nodes, links, stakes, width: x - COL_GAP * 1.5 + PAD, height: bottom + PAD }
 }

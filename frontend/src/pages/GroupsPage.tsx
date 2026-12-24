@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
-import { fetchGroup, fetchGroups, fetchSplits, type GroupCompany, type GroupDetail, type GroupRow, type SplitCase } from '../api'
+import { fetchGroup, fetchGroups, fetchSplits, type GroupCompany, type GroupDetail, type UnlistedCompany, type CompanyNews, type GroupRow, type SplitCase } from '../api'
 import { splitOption } from '../charts'
 import EChart from '../components/EChart'
-import OwnershipChart from '../components/OwnershipChart'
+import OwnershipChart, { unlistedId } from '../components/OwnershipChart'
 import { Panel } from '../components/Panel'
 import { moneyShort, pct } from '../format'
 import { navigate, sendToBacktest } from '../router'
@@ -200,6 +200,7 @@ function GroupPanel({ id, active }: { id: string; active: boolean }) {
 
   const names = Object.fromEntries(g.companies.map((c) => [c.code, c.name]))
   const cur = g.companies.find((c) => c.code === sel)
+  const curUnlisted = g.unlisted?.find((u) => unlistedId(u.name) === sel)
   // companies worth less than (or not much more than) the listed stakes they hold
   const discounted = g.companies.filter((c) => (c.listed_ratio ?? 0) >= 1).sort((a, b) => b.cap - a.cap)
 
@@ -220,7 +221,7 @@ function GroupPanel({ id, active }: { id: string; active: boolean }) {
           균등 백테스트
         </button>
       }
-      note="구조도의 %는 바로 위 주주의 지분이고, 선은 가장 큰 상장 주주(맨 위는 개인)만 이었어요. 개인 지분 합계보다 많이 가진 최대주주가 비상장사나 외부 회사면 점선 상자로 넣었고, 그 위 주주는 보도로 확인된 곳만 이었어요. 지분율은 최대주주·특수관계인 신고 기준(보통주)이에요. 리츠와 아주 작은 계열사도 뺐습니다. 상장 지분 가치는 보유 지분율 × 상대 회사 시가총액이며, 지주사의 자체 사업·비상장 자회사·빚·우선주는 넣지 않았어요. 보험사가 가진 지분에는 보험 계약자의 몫도 섞여 있습니다."
+      note="구조도의 %는 바로 위 주주의 지분이고, 선은 가장 큰 상장 주주(맨 위는 개인)만 이었어요. 개인 지분 합계보다 많이 가진 최대주주가 비상장사나 외부 회사면 점선 상자로 넣었고, 그 위 주주는 보도로 확인된 곳만 이었어요. 규모가 크거나 상장이 이슈인 비상장 계열사도 골라 넣었어요. 비상장사 지분율은 보도 시점 기준이고, 확인하지 못한 곳은 비워 뒀어요. 지분율은 최대주주·특수관계인 신고 기준(보통주)이에요. 리츠와 아주 작은 계열사도 뺐습니다. 상장 지분 가치는 보유 지분율 × 상대 회사 시가총액이며, 지주사의 자체 사업·비상장 자회사·빚·우선주는 넣지 않았어요. 보험사가 가진 지분에는 보험 계약자의 몫도 섞여 있습니다."
     >
       <div className="div-kpis four">
         <Kpi label="상장사 시가총액 합" value={won(g.total_cap)} sub={`그중 ${share(g.double_counted)}는 계열사끼리 가진 몫`} />
@@ -242,6 +243,7 @@ function GroupPanel({ id, active }: { id: string; active: boolean }) {
       </div>
       <OwnershipChart g={g} selected={sel} onSelect={setSel} />
       {cur && <CompanyCard c={cur} />}
+      {curUnlisted && <UnlistedCard u={curUnlisted} names={names} />}
 
       {discounted.length > 0 && (
         <div className="callout">
@@ -294,7 +296,7 @@ function GroupPanel({ id, active }: { id: string; active: boolean }) {
                     </>
                   ) : c.via?.owner ? (
                     <span title={`${c.via.name} 경유`}>
-                      {names[c.via.owner]} {p1((c.via.pct * (c.via.owner_pct ?? 0)) / 100)}
+                      {names[c.via.owner]} {c.via.owner_pct == null ? '미확인' : p1((c.via.pct * c.via.owner_pct) / 100)}
                     </span>
                   ) : (
                     <span className="muted">–</span>
@@ -322,6 +324,50 @@ function Kpi({ label, value, sub }: { label: string; value: string; sub: string 
       <span className="div-kpi-label">{label}</span>
       <strong className="div-kpi-value">{value}</strong>
       <span className="div-kpi-sub">{sub}</span>
+    </div>
+  )
+}
+
+function News({ n }: { n: CompanyNews }) {
+  return (
+    <div className="own-news">
+      <h5>{n.status ?? '소식'}</h5>
+      <p>
+        {n.text}{' '}
+        <a href={n.source} target="_blank" rel="noreferrer">
+          {day(n.date)} 보도
+        </a>
+      </p>
+    </div>
+  )
+}
+
+function UnlistedCard({ u, names }: { u: UnlistedCompany; names: Record<string, string> }) {
+  const owners = [...(u.owner ? [{ code: u.owner, pct: u.pct }] : []), ...u.others]
+  return (
+    <div className="own-card">
+      <div className="own-card-head">
+        <strong>{u.name}</strong>
+        <span className="muted">{u.owner ? '비상장' : '비상장·기타 법인'}</span>
+      </div>
+      <div className="own-card-cols">
+        <div>
+          <h5>주요 주주</h5>
+          {owners.length ? (
+            <ul>
+              {owners.map((o) => (
+                <li key={o.code}>
+                  <span>{o.code === 'people' ? '총수 일가' : (names[o.code] ?? o.code)}</span>
+                  <b>{o.pct == null ? <span className="muted">미확인</span> : `${o.pct.toFixed(1)}%`}</b>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted small">확인된 주주가 없어요</p>
+          )}
+        </div>
+        {u.news && <News n={u.news} />}
+      </div>
     </div>
   )
 }
@@ -372,6 +418,7 @@ function CompanyCard({ c }: { c: GroupCompany }) {
             <p className="muted small">없음</p>
           )}
         </div>
+        {c.news && <News n={c.news} />}
       </div>
     </div>
   )

@@ -1605,6 +1605,9 @@ input[type='checkbox'] {
 .own-node.owner:not(.people) .own-sub {
   fill: var(--warn);
 }
+.own-node.issue:not(.owner, .owned) .own-sub {
+  fill: var(--warn);
+}
 .own-node.owned .own-sub {
   fill: var(--text);
 }

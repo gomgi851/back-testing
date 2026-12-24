@@ -27,8 +27,8 @@ def test_parse_ownership():
 
 
 def test_holder_kinds():
-    kinds = {n: G._kind(n) for n in ("이재용", "삼성문화재단", "Secom Co Ltd", "Lotte Holdings", "Jose Munoz", "호텔롯데", "국민연금공단")}
-    assert kinds == {"이재용": "person", "삼성문화재단": "foundation", "Secom Co Ltd": "company", "Lotte Holdings": "company",
+    kinds = {n: G._kind(n) for n in ("이재용", "삼성문화재단", "씨케이", "Secom Co Ltd", "Lotte Holdings", "Jose Munoz", "호텔롯데", "국민연금공단")}
+    assert kinds == {"이재용": "person", "삼성문화재단": "foundation", "씨케이": "company", "Secom Co Ltd": "company", "Lotte Holdings": "company",
                      "Jose Munoz": "person", "호텔롯데": "company", "국민연금공단": "institution"}
 
 
@@ -67,7 +67,7 @@ def test_unlisted_company_between_two_listed_ones():
     c = {x["code"]: x for x in d["companies"]}
     assert c["267270"]["via"] == {"name": "HD현대사이트솔루션", "pct": 36.0, "owner": "267250", "owner_pct": 100.0}
     assert c["267250"]["via"] is None and c["267270"]["parent"] is None
-    assert d["unlisted"] == [{"name": "HD현대사이트솔루션", "owner": "267250", "pct": 100.0, "others": []}]
+    assert d["unlisted"][0] == {"name": "HD현대사이트솔루션", "owner": "267250", "pct": 100.0, "others": [], "news": None}
     # 36% held through a wholly owned company counts like a direct stake
     assert c["267270"]["look_through"] == pytest.approx(23 * 0.36, abs=0.01)
     assert c["267250"]["holds"][0]["pct"] == 36.0 and d["double_counted"] == pytest.approx(18 / 150, abs=1e-4)
@@ -93,7 +93,8 @@ def test_chain_of_unlisted_companies_up_to_the_family():
               "009830": _own(("한화", 35.0))}
     d = G.analyze("hanwha", market, owners)
     c = {x["code"]: x for x in d["companies"]}
-    assert d["unlisted"] == [{"name": "한화임팩트", "owner": "한화에너지", "pct": 52.07,
+    drawn = [{k: v for k, v in u.items() if k != "news"} for u in d["unlisted"]]
+    assert drawn == [{"name": "한화임팩트", "owner": "한화에너지", "pct": 52.07,
                               "others": [{"code": "009830", "pct": 38.25}]},
                              {"name": "한화에너지", "owner": "people", "pct": 80.0, "others": []}]
     assert c["000880"]["look_through"] == pytest.approx(30 + 20 * 0.8, abs=0.01)
@@ -101,6 +102,47 @@ def test_chain_of_unlisted_companies_up_to_the_family():
     assert c["009830"]["holds"] == [{"code": "082740", "name": "한화엔진", "pct": 15.3, "value": 8}]
     s = {x["key"]: x for x in G.signals("082740", d, None)}
     assert s["duplicate"]["status"] == "ok" and s["duplicate"]["value"] == "한화솔루션 · 15.3% 보유 (한화임팩트 경유)"
+
+
+def test_notable_unlisted_companies():
+    market = {"000660": {"name": "SK하이닉스", "cap": 100.0}}
+    d = G.analyze("sk", market, {"000660": _own(("최태원", 10.0))})
+    drawn = {u["name"]: u for u in d["unlisted"]}
+    assert (drawn["솔리다임"]["owner"], drawn["AI컴퍼니"]["owner"]) == ("AI컴퍼니", "000660")
+    assert drawn["솔리다임"]["news"]["status"] == "상장 중단"
+    assert drawn["SK온"]["owner"] is None  # its owner is not in the market list here
+    assert d["companies"][0]["look_through"] == 10.0  # drawing them changes no metric
+
+
+def test_unlisted_tables_are_consistent():
+    codes = {c for g in G.GROUPS.values() for c in g["members"]}
+    for name, owners in G.UNLISTED.items():
+        assert owners and all(o in codes or o in G.UNLISTED or o == G.PEOPLE for o, _ in owners), name
+        assert sum(p or 0 for _, p in owners) <= 100
+    assert all(n in G.UNLISTED for names in G.NOTABLE.values() for n in names)
+    assert set(G.NEWS) <= set(G.UNLISTED) | codes and all(v[3].startswith("https://") for v in G.NEWS.values())
+
+
+def test_missing_parent_table_does_not_turn_the_parent_into_a_person():
+    market = {"000150": {"name": "두산", "cap": 100.0}, "034020": {"name": "두산에너빌리티", "cap": 300.0}}
+    d = G.analyze("doosan", market, {"034020": _own(("두산", 30.0), ("박정원", 1.0))})
+    assert d["head"] == "박정원" and d["companies"][0]["person"] == 1.0
+    assert "000150" in d["missing"]
+
+
+def test_via_owner_with_unconfirmed_stake():
+    market = {"096770": {"name": "SK이노베이션", "cap": 100.0}, "361610": {"name": "자회사", "cap": 10.0}}
+    d = G.analyze("sk", market, {"096770": _own(("최태원", 10.0)), "361610": _own(("SK온", 50.0))})
+    s = {x["key"]: x for x in G.signals("361610", d, None)}
+    assert s["duplicate"]["value"] == "SK이노베이션 · 지분율 미확인 (SK온 경유)"
+
+
+def test_contested_company_held_through_a_new_subsidiary():
+    market = {"000670": {"name": "영풍", "cap": 10.0}, "010130": {"name": "고려아연", "cap": 100.0}}
+    d = G.analyze("youngpoong", market, {"000670": _own(("장세준", 20.0)), "010130": _own(("와이피씨", 25.0))})
+    c = {x["code"]: x for x in d["companies"]}
+    assert c["010130"]["via"]["owner"] == "000670" and c["010130"]["look_through"] == pytest.approx(5.0)
+    assert c["010130"]["news"]["status"] == "경영권 분쟁" and c["000670"]["news"] is None
 
 
 def test_listed_owner_without_data_is_not_drawn_as_unlisted():

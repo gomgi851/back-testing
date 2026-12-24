@@ -23,6 +23,7 @@ Metrics:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
@@ -65,9 +66,20 @@ GROUPS: dict[str, dict] = {
     "kakao": {"name": "카카오", "root": "035720", "members": ["035720", "323410", "377300", "041510"]},
     "posco": {"name": "포스코", "root": "005490", "members": [
         "005490", "003670", "047050", "022100", "009520", "058430"]},
+    "doosan": {"name": "두산", "root": "000150", "members": [
+        "000150", "034020", "241560", "454910", "336260", "131970", "010470"]},
+    "ls": {"name": "LS", "root": "006260", "members": [
+        "006260", "010120", "017940", "015360", "229640", "060370", "417200", "000500", "000680", "078020", "322180"]},
+    "cj": {"name": "CJ", "root": "001040", "members": [
+        "001040", "097950", "000120", "035760", "253450", "079160", "051500", "011150", "311690"]},
+    "hyosung": {"name": "효성", "root": "004800", "members": [
+        "004800", "298040", "298020", "298000", "094280", "487570", "298050", "002780"]},
+    "youngpoong": {"name": "영풍·고려아연", "root": "000670", "members": [
+        "000670", "010130", "007810", "051370", "033170"]},
 }
 GROUP_OF = {c: g for g, v in GROUPS.items() for c in v["members"]}
-KOSDAQ = {"041510", "009520"}
+KOSDAQ = {"041510", "009520", "131970", "060370", "417200", "078020", "322180", "035760", "253450", "051500", "311690",
+          "033170", "051370", "010470"}
 
 # Holder names in filings that differ from the listed name on Naver.
 ALIASES = {
@@ -80,20 +92,96 @@ ALIASES = {
     "HD한국조선해양": "009540", "한국조선해양": "009540", "에이치디한국조선해양": "009540",
     "에이치디현대": "267250", "현대중공업지주": "267250",
     "포스코홀딩스": "005490", "POSCO홀딩스": "005490", "포스코": "005490", "롯데지주": "004990",
+    "엘에스일렉트릭": "010120", "LS일렉트릭": "010120", "에이치에스효성": "487570",
 }
 # Unlisted affiliates between listed ones: {name: [(owner, its stake %), ...]}, largest owner first. An
 # owner is a listed code, another name in this table, or PEOPLE (the family's combined stake). The
 # source of the filings has no page for unlisted companies, so these come from press reports checked on
 # 2026-12-25. The diagram draws the largest owner; the metrics count all of them.
 PEOPLE = "people"
-UNLISTED: dict[str, list[tuple[str, float]]] = {
+UNLISTED: dict[str, list[tuple[str, float | None]]] = {  # None: owner known, stake not confirmed
     "HD현대사이트솔루션": [("267250", 100.0)],
     "한화자산운용": [("088350", 100.0)],
     # Hanwha Solutions: 47.93% less the 9.7% whose sale (price return swap) was due on 2026-12-23
     "한화임팩트": [("한화에너지", 52.07), ("009830", 38.25)],
     "한화에너지": [(PEOPLE, 80.0)],  # 50 + 20 + 10; financial investors own the rest
+    "삼성디스플레이": [("005930", 84.8), ("006400", 15.2)],
+    "AI컴퍼니": [("000660", None)],
+    "솔리다임": [("AI컴퍼니", None)],
+    "SK온": [("096770", None)],
+    "SK에코플랜트": [("034730", 98.2)],
+    "HMG글로벌": [("005380", 49.5), ("000270", 30.5), ("012330", 20.0)],
+    "보스턴다이내믹스": [("HMG글로벌", 56.24), (PEOPLE, 22.5), ("086280", 11.25)],
+    "현대엔지니어링": [("000720", 38.62), (PEOPLE, 11.72)],
+    "HD현대로보틱스": [("267250", 81.82)],
+    "HD현대오일뱅크": [("267250", 73.85)],
+    "롯데바이오로직스": [("004990", 60.7)],
+    "롯데글로벌로지스": [("004990", 46.04)],
+    "카카오모빌리티": [("035720", 57.2)],
+    "카카오엔터테인먼트": [("035720", 66.03)],
+    "포스코이앤씨": [("005490", 52.8)],
+    "두산포트폴리오홀딩스": [("000150", 100.0)],
+    "LS전선": [("006260", 92.6)],
+    "LS MnM": [("006260", 75.1)],  # JKL Partners holds the other 24.9
+    "LS아이앤디": [("006260", 95.09)],
+    "슈페리어에식스": [("LS아이앤디", 100.0)],
+    "에식스솔루션즈": [("슈페리어에식스", 78.95)],
+    "CJ올리브영": [("001040", 51.15), (PEOPLE, 25.5)],  # Lee family; the rest is treasury stock
+    "와이피씨": [("000670", 100.0)],
+    "테라닉스": [("007810", 56.52)],
+}
+# Large unlisted affiliates, or ones whose listing is in the news, added to the diagram per group.
+NOTABLE = {
+    "samsung": ["삼성디스플레이"],
+    "sk": ["솔리다임", "SK온", "SK에코플랜트"],
+    "hyundai": ["보스턴다이내믹스", "현대엔지니어링"],
+    "hanwha": ["한화에너지"],
+    "hd": ["HD현대로보틱스", "HD현대오일뱅크"],
+    "lotte": ["롯데바이오로직스", "롯데글로벌로지스"],
+    "kakao": ["카카오모빌리티", "카카오엔터테인먼트"],
+    "posco": ["포스코이앤씨"],
+    "ls": ["에식스솔루션즈", "LS MnM"],
+    "cj": ["CJ올리브영"],
+}
+# {name, or code of a listed company: (short status or None, what happened, date of the report, source)}
+NEWS: dict[str, tuple[str | None, str, str, str]] = {
+    "솔리다임": ("상장 중단", "SK㈜ → SK스퀘어 → SK하이닉스 → AI컴퍼니 → 솔리다임으로 이어지는 5단 구조라 중복상장 논란이 컸어요. SK하이닉스는 2026년 10월 23일 상장 검토를 중단한다고 공시했어요.",
+             "2026-10-23", "https://www.wowtv.co.kr/NewsCenter/News/Read?articleId=A202610230015"),
+    "SK온": ("상장 철회", "2021년 SK이노베이션에서 물적분할됐어요. SK엔무브와 합병하면서 2026년까지 상장하겠다던 계획을 거뒀어요.",
+            "2025-07-30", "https://www.hankyung.com/article/202507301100r"),
+    "SK에코플랜트": ("상장 무산", "상장이 늦어지자 SK㈜가 투자자 지분을 되사고 있어요. 남은 지분도 정리해 완전자회사로 만들 계획이에요.",
+                "2026-12-01", "https://m.news.nate.com/view/20261201n23631"),
+    "보스턴다이내믹스": ("상장 거론", "미국 나스닥 상장이 거론되지만 일정은 정해지지 않았어요. 상장하면 정의선 회장 지분의 쓰임새가 지배구조 개편의 변수가 돼요.",
+                 "2026-07-16", "https://www.hankyung.com/article/2026071601631"),
+    "현대엔지니어링": ("상장 거론", "2022년 상장을 철회했어요. 다시 상장할 가능성이 거론되지만 회사는 공식적으로 논의하거나 진행하는 단계가 아니라고 해요.",
+                "2026-05-11", "https://v.daum.net/v/20260511170920887"),
+    "한화에너지": ("상장 재점검", "총수 일가가 지분 80%를 가진 회사로, ㈜한화의 최대주주예요. 중복상장 규제 때문에 상장 일정을 다시 살피고 있어요.",
+              "2026-07-06", "https://news.tf.co.kr/read/economy/2340120.htm"),
+    "HD현대로보틱스": ("상장 준비", "2020년 HD현대에서 물적분할됐어요. 상장 준비를 다시 시작했지만 모회사 주주의 동의를 받아야 해서 연내 심사 청구는 어려울 전망이에요.",
+                 "2026-08-01", "https://www.investchosun.com/site/data/html_dir/2026/08/01/2026080180030.html"),
+    "HD현대오일뱅크": ("상장 보류", "상장을 세 번 추진했다가 모두 거뒀어요. 2대 주주는 지분 17%를 가진 사우디 아람코예요.",
+                 "2025-06-04", "https://www.etoday.co.kr/news/view/2475675"),
+    "롯데바이오로직스": ("상장 지연", "상장을 계획하고 있지만 중복상장 규제로 늦어질 전망이에요.", "2026-07-24", "https://dealsite.co.kr/articles/165755"),
+    "롯데글로벌로지스": ("상장 중단", "수요예측이 부진해 상장을 멈췄어요.", "2026-03", "https://m.ekn.kr/view.php?key=20260317028417378"),
+    "카카오모빌리티": ("미국 상장 추진", "2대 주주 TPG의 투자금 회수를 위한 미국 상장을 추진해요. 11월 30일 임시주총에서 관련 정관 변경이 통과됐지만, 카카오는 상장에 반대한다는 입장이에요.",
+                "2026-11-30", "https://news.nate.com/view/20261130n16570"),
+    "에식스솔루션즈": ("상장 철회", "㈜LS의 증손회사예요. 중복상장이라는 비판이 커지자 2026년 1월 26일 상장 신청을 거둬들였어요.",
+                "2026-01-26", "https://core.asiae.co.kr/article/2026012609345383776"),
+    "LS MnM": ("상장 추진", "JKL파트너스에서 약 4,700억원을 투자받으면서 2027년 8월까지 상장하는 조건을 단 것으로 알려졌어요.",
+               "2026-03-26", "https://www.sisajournal.com/news/articleView.html?idxno=367211"),
+    "CJ올리브영": ("합병 거론", "중복상장 규제 때문에 상장보다 지주사 CJ와 합병할 가능성이 크다는 증권사(iM증권) 전망이 나왔어요.",
+               "2026-12-14", "https://www.hankyung.com/article/2026121472306"),
+    "와이피씨": (None, "영풍이 2025년 3월 고려아연 지분 25.21%를 현물출자해 세운 완전 자회사예요.",
+             "2026-11-22", "https://m.news.nate.com/view/20261122n08397"),
+    "010130": ("경영권 분쟁", "최윤범 회장 측과 영풍·MBK가 경영권을 두고 다투고 있어요.",
+               "2026-11-26", "https://www.segye.com/newsView/20261126516904"),
+    "241560": ("재편 무산", "두산로보틱스와 묶으려던 계획이 교환비율 논란으로 무산됐어요. 포괄적 주식교환을 철회한 뒤 분할합병도 무산됐고, 밥캣은 에너빌리티 자회사로 남았어요.",
+               "2026-09-18", "https://www.ppss.kr/news/articleView.html?idxno=311541"),
+    "000150": (None, "2026년 7월 31일 SK와 SK실트론 지분 70.6%를 2조 3,000억원에 사는 계약을 맺었어요.",
+               "2026-09-21", "https://www.ibtomato.com/ExternalView.aspx?type=1&no=19584"),
 }
 UNLISTED_ALIASES = {"에이치디현대사이트솔루션": "HD현대사이트솔루션"}
+_NOT_PEOPLE = {"씨케이", "에이치씨"}  # company names that look like a person's
 _FOUNDATION = ("재단", "학원", "장학", "대학", "복지", "문화", "학술원")
 
 
@@ -176,6 +264,8 @@ def ownership(code: str) -> dict:
 
 
 _caps_lock = threading.Lock()
+# a changed member list must not reuse the old copy
+CAPS_KEY = "groups:caps:" + hashlib.sha1(",".join(sorted(GROUP_OF)).encode()).hexdigest()[:10]
 
 
 def caps() -> dict[str, dict]:
@@ -183,7 +273,8 @@ def caps() -> dict[str, dict]:
     def fetch() -> dict:
         want = set(GROUP_OF)
         out: dict[str, dict] = {}
-        for market, pages in (("KOSPI", 10), ("KOSDAQ", 5)):
+        # sorted by size, and the smallest members sit past page 10; stop once a market's members are all found
+        for market, pages, members in (("KOSPI", 30, want - KOSDAQ), ("KOSDAQ", 20, want & KOSDAQ)):
             for page in range(1, pages + 1):
                 r = _http().get(f"{NAVER_API}/{market}", params={"page": page, "pageSize": 100}, timeout=20)
                 r.raise_for_status()
@@ -191,7 +282,7 @@ def caps() -> dict[str, dict]:
                 for s in stocks:
                     if s.get("itemCode") in want:
                         out[s["itemCode"]] = {"name": s["stockName"], "cap": _num(s.get("marketValue")) * 1e8}
-                if not stocks or not (want - set(out)):
+                if not stocks or not (members - set(out)):
                     break
                 time.sleep(0.1)
         if len(out) < len(want) * 0.7:
@@ -199,7 +290,7 @@ def caps() -> dict[str, dict]:
         return out
 
     with _caps_lock:
-        return _through_cache("groups:caps", CAPS_TTL, fetch)
+        return _through_cache(CAPS_KEY, CAPS_TTL, fetch)
 
 
 # ------------------------------------------------------------------------------------ analysis
@@ -209,6 +300,8 @@ def _kind(name: str) -> str:
         return "institution"
     if any(w in name for w in _FOUNDATION):
         return "foundation"
+    if name in _NOT_PEOPLE:
+        return "company"
     if re.search(r"\b(co|ltd|inc|corp|corporation|holdings|partners|llc|llp|pte|limited|company)\b", name, re.I):
         return "company"
     if re.fullmatch(r"[가-힣]{2,3}", name) or re.fullmatch(r"[A-Za-z][a-z]*( [A-Z][A-Za-z]*)+|[A-Z]+( [A-Z]+)+", name):
@@ -227,6 +320,10 @@ def _via(co: dict, codes: list[str], market: dict[str, dict]) -> dict | None:
     return {"name": top["name"], "pct": top["pct"], "owner": owner, "owner_pct": pct}
 
 
+def _news(key: str) -> dict | None:
+    return dict(zip(("status", "text", "date", "source"), NEWS[key])) if key in NEWS else None
+
+
 def _chain(names: list[str], codes: list[str]) -> list[dict]:
     """The unlisted companies to draw: ``names`` and the unlisted owners above them."""
     out: dict[str, dict] = {}
@@ -235,7 +332,8 @@ def _chain(names: list[str], codes: list[str]) -> list[dict]:
             known = [(o, p) for o, p in UNLISTED.get(name, []) if o in codes or o in UNLISTED or o == PEOPLE]
             owner, pct = known[0] if known else (None, None)
             out[name] = {"name": name, "owner": owner, "pct": pct,
-                         "others": [{"code": o, "pct": p} for o, p in known[1:] if o in codes]}
+                         "others": [{"code": o, "pct": p} for o, p in known[1:] if o in codes or o == PEOPLE],
+                         "news": _news(name)}
             name = owner if owner in UNLISTED else None
     return list(out.values())
 
@@ -245,6 +343,8 @@ def analyze(group: str, market: dict[str, dict], owners: dict[str, dict]) -> dic
     g = GROUPS[group]
     codes = [c for c in g["members"] if c in market and c in owners]
     by_name = {market[c]["name"]: c for c in codes} | {k: v for k, v in ALIASES.items() if v in codes}
+    # listed affiliates whose own table is missing: "두산" or "효성" would otherwise pass for a person's name
+    listed_names = {m["name"] for m in market.values()} | set(ALIASES)
     idx = {c: i for i, c in enumerate(codes)}
     n = len(codes)
     stakes = np.zeros((n, n))  # stakes[owned, owner]
@@ -262,7 +362,7 @@ def analyze(group: str, market: dict[str, dict], owners: dict[str, dict]) -> dic
         for h in own["major"]:
             h = h | {"name": UNLISTED_ALIASES.get(h["name"], h["name"])}
             code = by_name.get(h["name"])
-            kind = "listed" if code and code != c else "self" if code == c else _kind(h["name"])
+            kind = "listed" if code and code != c else "self" if code == c else "company" if h["name"] in listed_names else _kind(h["name"])
             pct = h["pct"] or 0.0
             if kind == "listed":
                 stakes[i, idx[code]] += pct / 100
@@ -285,6 +385,7 @@ def analyze(group: str, market: dict[str, dict], owners: dict[str, dict]) -> dic
             "code": c, "symbol": f"{c}.{'KQ' if c in KOSDAQ else 'KS'}", "name": market[c]["name"],
             "cap": market[c]["cap"], "holders": holders[:8], "control": own["major_total"], "float": own["float"],
             "person": round(person, 2), "foundation": round(foundation, 2), "unlisted": round(affiliate, 2), "nps": nps,
+            "news": _news(c),
         }
 
     cap = np.array([market[c]["cap"] for c in codes], dtype=float)
@@ -294,6 +395,8 @@ def analyze(group: str, market: dict[str, dict], owners: dict[str, dict]) -> dic
     up_people = np.zeros(len(between))
     for name, holders_above in UNLISTED.items():
         for owner, pct in holders_above:
+            if pct is None:
+                continue
             if owner == PEOPLE:
                 up_people[between[name]] = pct / 100
             elif owner in between:
@@ -335,7 +438,7 @@ def analyze(group: str, market: dict[str, dict], owners: dict[str, dict]) -> dic
     top = max(people, key=people.get) if people else None
     return {
         "id": group, "name": g["name"], "root": g["root"], "companies": [companies[c] for c in codes],
-        "edges": edges, "unlisted": _chain([c["via"]["name"] for c in companies.values() if c["via"]], codes),
+        "edges": edges, "unlisted": _chain([c["via"]["name"] for c in companies.values() if c["via"]] + NOTABLE.get(group, []), codes),
         "loops": find_loops(codes, stakes), "missing": [c for c in g["members"] if c not in codes],
         "total_cap": total,
         "double_counted": round(float(held_value.sum()) / total, 4) if total else None,
@@ -405,7 +508,7 @@ def overview() -> dict:
     """Headline numbers per group; groups not loaded yet are fetched in the background."""
     rows, waiting = [], False
     for g, v in GROUPS.items():
-        if not _box("groups:caps") or not _ready(g):
+        if not _box(CAPS_KEY) or not _ready(g):
             waiting = True
             rows.append({"id": g, "name": v["name"], "ready": False})
             continue
@@ -447,8 +550,9 @@ def signals(code: str, structure: dict | None, own: dict | None) -> list[dict]:
         value = f"{names[parent]} · {pct:.1f}% 보유" if parent else "없음"
         via = co["via"]
         if via and via["owner"]:
-            pct = via["pct"] * via["owner_pct"] / 100
-            value = f"{names[via['owner']]} · {pct:.1f}% 보유 ({via['name']} 경유)"
+            pct = via["pct"] * (via["owner_pct"] or 0) / 100
+            held = f"{pct:.1f}% 보유" if via["owner_pct"] else "지분율 미확인"
+            value = f"{names[via['owner']]} · {held} ({via['name']} 경유)"
         elif via:
             value = f"확인 안 됨 · 최대주주 {via['name']} {via['pct']:.1f}%"
         add("duplicate", "상장 모회사", pct >= 20, value,

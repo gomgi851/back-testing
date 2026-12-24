@@ -15,7 +15,7 @@
 |---|---|---|
 | 백테스트 | `/` | 포트폴리오를 구성해 과거 성과·배당·위험을 검증 |
 | 가치투자 | `/value` | 버핏식 체크리스트(사업의 질 9개 항목), 오너 어닝, 내재가치(DCF)와 안전마진, 장기 보유 수익률 |
-| 기업구조 | `/groups` | 삼성·SK·현대차·LG 등 9개 그룹의 지분 구조도, 중복상장, 지주사 할인, 순환출자, 물적·인적분할 뒤 주주 수익률 |
+| 기업구조 | `/groups` | 삼성·SK·현대차·LG·두산·LS 등 14개 그룹의 지분 구조도, 중복상장, 지주사 할인, 순환출자, 물적·인적분할 뒤 주주 수익률 |
 | 배당 조회 | `/dividends` | 아무 종목이나 골라 배당 주기·수익률·성장률·연속 증가 연수·전체 지급 이력 비교, 투자금별 예상 연 배당 |
 | 주주환원·자사주 | `/buyback` | 배당 + 자사주 매입 수익률, 주주환원율, 발행주식 수 변화 비교 |
 | 주주환원 랭킹 | `/ranking` | 국내 상장사(코스피 상위 500·코스닥 상위 300, 시총 5,000억 이상)의 자사주 매입·배당을 모은 주주환원스코어 순위 |
@@ -70,7 +70,7 @@
 
 ### 기업구조 (국내 대기업 그룹)
 
-삼성, SK, 현대자동차, LG, 한화, HD현대, 롯데, 카카오, 포스코의 상장사를 다룹니다. 그룹은 주소(`/groups?g=lg`)로 공유됩니다.
+삼성, SK, 현대자동차, LG, 한화, HD현대, 롯데, 카카오, 포스코, 두산, LS, CJ, 효성, 영풍·고려아연의 상장사와 상장이 이슈인 주요 비상장사를 다룹니다. 그룹은 주소(`/groups?g=lg`)로 공유됩니다.
 
 | 지표 | 계산 |
 |---|---|
@@ -278,7 +278,7 @@ frontend/src
 | GET | `/api/benchmarks` | 벤치마크 목록 |
 | GET | `/api/symbol/{symbol}` | 종목 정보 |
 | GET | `/api/value?symbols=KO,AAPL` | 가치투자 체크리스트, 연도별 재무 지표, 밸류에이션(내재가치·안전마진) |
-| GET | `/api/groups`, `/api/groups/{id}` | 그룹 비교, 그룹별 지분 구조(id: samsung, sk, hyundai, lg, hanwha, hd, lotte, kakao, posco) |
+| GET | `/api/groups`, `/api/groups/{id}` | 그룹 비교, 그룹별 지분 구조(id: samsung, sk, hyundai, lg, hanwha, hd, lotte, kakao, posco, doosan, ls, cj, hyosung, youngpoong) |
 | GET | `/api/splits` | 물적·인적분할 사례와 코스피 대비 주주 수익률 |
 | GET | `/api/kr-risk?symbols=005930.KS` | 한국 종목 구조 점검 신호 |
 | GET | `/api/dividends?symbols=KO,005930` | 종목별 배당 프로필과 전체 지급 이력 |
