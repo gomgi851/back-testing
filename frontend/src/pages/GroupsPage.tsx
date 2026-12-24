@@ -210,7 +210,7 @@ function GroupPanel({ id, active }: { id: string; active: boolean }) {
 
       <div className="own-head">
         <h4>지분 구조도</h4>
-        <span className="muted">왼쪽이 주주, 오른쪽이 보유 회사 · 회사를 누르면 얽힌 지분이 모두 표시돼요</span>
+        <span className="muted">위가 주주, 아래가 보유 회사 · 회사를 누르면 얽힌 지분이 모두 표시돼요</span>
       </div>
       <OwnershipChart g={g} selected={sel} onSelect={setSel} />
       {cur && <CompanyCard c={cur} />}

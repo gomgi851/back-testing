@@ -2,27 +2,30 @@ import { useMemo } from 'react'
 import type { GroupDetail } from '../api'
 import { moneyShort } from '../format'
 
-const W = 138
+const W = 152
 const H = 46
-const GAP_X = 64
-const GAP_Y = 10
-const ROOT_GAP = 16
+const LEVEL_GAP = 36 // between a company and the row below it
+const COL_GAP = 20
+const STACK_GAP = 8
+const INDENT = 22 // stacked companies sit right of their trunk line
+const TRUNK = 8
 const PAD = 16
-const TRUNK = 12 // distance from the owner to the vertical line its children hang on
 const PEOPLE = 'people'
 
-type Node = { id: string; name: string; sub: string; x: number; y: number; loop: boolean }
-type Link = { from: string; to: string; pct: number }
+type Node = { id: string; name: string; sub: string; pct: number | null; x: number; y: number; loop: boolean }
+type Link = { from: string; to: string; d: string }
+type Stake = { from: string; to: string; pct: number }
 
 /**
- * Ownership tree: every company hangs on its largest listed owner, so lines never cross.
+ * Ownership tree, owners on top: every company hangs on its largest listed owner, so lines never
+ * cross. Companies that own nothing listed are stacked under their owner to keep the chart narrow.
  * All other stakes appear as labels on the boxes once a company is selected.
  */
 export default function OwnershipChart({ g, selected, onSelect }: { g: GroupDetail; selected: string | null; onSelect: (code: string | null) => void }) {
   const { nodes, links, stakes, width, height } = useMemo(() => layout(g), [g])
-  const at = Object.fromEntries(nodes.map((n) => [n.id, n]))
   const owners = new Map(stakes.filter((s) => s.to === selected).map((s) => [s.from, s.pct]))
   const owned = new Map(stakes.filter((s) => s.from === selected).map((s) => [s.to, s.pct]))
+  const touches = (l: Link) => selected != null && (l.from === selected || l.to === selected)
   const toggle = (id: string) => onSelect(id === selected ? null : id)
 
   return (
@@ -31,27 +34,15 @@ export default function OwnershipChart({ g, selected, onSelect }: { g: GroupDeta
         <svg
           className="own-svg"
           viewBox={`0 0 ${width} ${height}`}
-          style={{ width: '100%', maxWidth: width, minWidth: Math.min(width, 940) }}
+          style={{ width: '100%', maxWidth: width, minWidth: Math.min(width, 800) }}
           role="group"
           aria-label={`${g.name} 그룹 지분 구조도`}
         >
-          {links.map((l) => (
-            <path
-              key={l.to}
-              className={`own-line ${selected ? (l.from === selected || l.to === selected ? 'on' : 'dim') : ''}`}
-              d={elbow(at[l.from], at[l.to])}
-            />
-          ))}
-          {links.map((l) => {
-            const b = at[l.to]
-            const on = l.from === selected || l.to === selected
-            return (
-              <g key={l.to} className={`own-pct ${selected && !on ? 'dim' : ''}`} transform={`translate(${b.x - 25},${b.y + H / 2})`}>
-                <rect x={-21} y={-9} width={42} height={18} rx={9} />
-                <text y={4}>{l.pct.toFixed(1)}%</text>
-              </g>
-            )
-          })}
+          {[...links]
+            .sort((a, b) => Number(touches(a)) - Number(touches(b)))
+            .map((l) => (
+              <path key={l.to} className={`own-line ${touches(l) ? 'on' : selected ? 'dim' : ''}`} d={l.d} />
+            ))}
           {nodes.map((n) => {
             const role = n.id === selected ? 'on' : owners.has(n.id) ? 'owner' : owned.has(n.id) ? 'owned' : selected ? 'dim' : ''
             const sub =
@@ -80,8 +71,13 @@ export default function OwnershipChart({ g, selected, onSelect }: { g: GroupDeta
                 <text className="own-sub" x={12} y={36}>
                   {sub}
                 </text>
+                {n.pct != null && (!selected || role === 'on') && (
+                  <text className="own-pct" x={W - 12} y={36}>
+                    {n.pct.toFixed(1)}%
+                  </text>
+                )}
                 {n.loop && (
-                  <text className="own-loop" x={W - 12} y={36}>
+                  <text className="own-loop" x={W - 11} y={19}>
                     ↺
                   </text>
                 )}
@@ -91,7 +87,7 @@ export default function OwnershipChart({ g, selected, onSelect }: { g: GroupDeta
         </svg>
       </div>
       <p className="own-legend">
-        <span>선은 가장 큰 상장 주주(맨 왼쪽은 개인)만 이었어요. 선이 없는 회사는 비상장사나 외부 회사가 최대주주예요.</span>
+        <span>%는 바로 위 주주의 지분이에요. 선은 가장 큰 상장 주주(맨 위는 개인)만 이었어요. 선이 없는 회사는 비상장사나 외부 회사가 최대주주예요.</span>
         <span>
           <i className="owner" /> 고른 회사의 주주
         </span>
@@ -100,7 +96,7 @@ export default function OwnershipChart({ g, selected, onSelect }: { g: GroupDeta
         </span>
         {nodes.some((n) => n.loop) && (
           <span>
-            <b>↺</b> 왼쪽 회사 지분을 다시 가진 곳 (순환출자)
+            <b>↺</b> 위쪽 회사 지분을 다시 가진 곳 (순환출자)
           </span>
         )}
       </p>
@@ -124,64 +120,98 @@ function layout(g: GroupDetail) {
   const others = roots.filter((c) => c.person < 1)
   // the group's main company first, then by size
   family.sort((a, b) => Number(b.code === g.root) - Number(a.code === g.root) || b.cap - a.cap)
-  const first = family.length ? 1 : 0
 
   const nodes: Node[] = []
   const links: Link[] = []
   const placed = new Set<string>()
-  let y = PAD
-  let cols = 0
-  const place = (code: string, col: number): number => {
-    placed.add(code)
-    cols = Math.max(cols, col + 1)
+  let bottom = 0
+  const pctOf = (from: string, to: string) => g.edges.find((e) => e.from === from && e.to === to)?.pct ?? 0
+  const kidsOf = (code: string) => byCap.filter((k) => parentOf.get(k.code) === code && !placed.has(k.code))
+  const add = (code: string, x: number, y: number, pct: number | null) => {
     const c = info.get(code)!
-    const kids = byCap.filter((k) => parentOf.get(k.code) === code && !placed.has(k.code))
-    let top: number
-    if (kids.length) {
-      const ys = kids.map((k) => {
-        links.push({ from: code, to: k.code, pct: g.edges.find((e) => e.from === code && e.to === k.code)?.pct ?? 0 })
-        return place(k.code, col + 1)
+    placed.add(code)
+    bottom = Math.max(bottom, y + H)
+    nodes.push({ id: code, name: c.name, sub: moneyShort(c.cap, 'KRW'), pct, x, y, loop: closesLoop.has(code) })
+  }
+
+  /** Place a company and everything below it from ``left`` on; returns the width used and its centre. */
+  const place = (code: string, left: number, y: number, pct: number | null, isRoot: boolean): { width: number; cx: number } => {
+    placed.add(code)
+    const kids = kidsOf(code)
+    const below = y + H + LEVEL_GAP
+    const leaves = kids.filter((k) => !kidsOf(k.code).length)
+    // a single leaf, or a holding company with leaves only, reads better side by side
+    const row = leaves.length === 1 || (isRoot && leaves.length === kids.length)
+    const stack = row ? [] : leaves
+    const branches = row ? kids : kids.filter((k) => !stack.includes(k))
+
+    if (!branches.length) {
+      stack.forEach((k, i) => {
+        const ky = y + H + 14 + i * (H + STACK_GAP)
+        add(k.code, left + INDENT, ky, pctOf(code, k.code))
+        links.push({ from: code, to: k.code, d: down(left + TRUNK, y + H, left + INDENT, ky + H / 2) })
       })
-      top = (ys[0] + ys[ys.length - 1]) / 2
-    } else {
-      top = y
-      y += H + GAP_Y
+      add(code, left, y, pct)
+      return { width: stack.length ? W + INDENT : W, cx: left + W / 2 }
     }
-    nodes.push({ id: code, name: c.name, sub: moneyShort(c.cap, 'KRW'), x: PAD + col * (W + GAP_X), y: top, loop: closesLoop.has(code) })
-    return top
-  }
-  const placeAll = (list: typeof roots) =>
-    list.map((c) => {
-      const top = place(c.code, first)
-      y += ROOT_GAP
-      return top
-    })
 
-  const tops = placeAll(family)
-  if (family.length) {
-    nodes.push({
-      id: PEOPLE, name: g.head ? `${g.head} 등 개인` : '개인주주', sub: '총수 일가·임원', x: PAD, y: (tops[0] + tops[tops.length - 1]) / 2, loop: false,
+    let x = left
+    const centres: { code: string; cx: number }[] = []
+    for (const k of branches) {
+      const r = place(k.code, x, below, pctOf(code, k.code), false)
+      centres.push({ code: k.code, cx: r.cx })
+      x += r.width + COL_GAP
+    }
+    const trunk = x + TRUNK
+    const anchors = [...centres.map((c) => c.cx), ...(stack.length ? [trunk] : [])]
+    const right = stack.length ? x + INDENT + W : x - COL_GAP
+    const cx = Math.max(left + W / 2, (anchors[0] + anchors[anchors.length - 1]) / 2)
+    centres.forEach((c) => links.push({ from: code, to: c.code, d: bus(cx, y + H, c.cx, below) }))
+    stack.forEach((k, i) => {
+      const ky = below + i * (H + STACK_GAP)
+      add(k.code, x + INDENT, ky, pctOf(code, k.code))
+      links.push({ from: code, to: k.code, d: bus(cx, y + H, trunk, ky + H / 2 - R) + ` Q${trunk},${ky + H / 2} ${trunk + R},${ky + H / 2} H${x + INDENT}` })
     })
-    family.forEach((c) => links.push({ from: PEOPLE, to: c.code, pct: c.person }))
+    add(code, cx - W / 2, y, pct)
+    return { width: Math.max(right, cx + W / 2) - left, cx }
   }
-  placeAll(others)
 
-  const stakes: Link[] = [
+  let x = PAD
+  const top = family.length ? PAD + H + LEVEL_GAP : PAD
+  const heads = family.map((c) => {
+    const r = place(c.code, x, top, c.person, true)
+    x += r.width + COL_GAP * 1.5
+    return { code: c.code, cx: r.cx }
+  })
+  if (heads.length) {
+    const cx = (heads[0].cx + heads[heads.length - 1].cx) / 2
+    nodes.push({ id: PEOPLE, name: g.head ? `${g.head} 등 개인` : '개인주주', sub: '총수 일가·임원', pct: null, x: cx - W / 2, y: PAD, loop: false })
+    heads.forEach((h) => links.push({ from: PEOPLE, to: h.code, d: bus(cx, PAD + H, h.cx, top) }))
+  }
+  others.forEach((c) => {
+    x += place(c.code, x, top, null, true).width + COL_GAP * 1.5
+  })
+
+  const stakes: Stake[] = [
     ...(family.length ? byCap.filter((c) => c.person >= 0.1).map((c) => ({ from: PEOPLE, to: c.code, pct: c.person })) : []),
     ...g.edges.filter((e) => e.pct >= 0.1),
   ]
-  return { nodes, links, stakes, width: PAD * 2 + cols * (W + GAP_X) - GAP_X, height: y - GAP_Y - ROOT_GAP + PAD }
+  return { nodes, links, stakes, width: x - COL_GAP * 1.5 + PAD, height: bottom + PAD }
 }
 
-/** Right-angled connector with rounded corners. */
-function elbow(a: Node, b: Node) {
-  const x1 = a.x + W
-  const y1 = a.y + H / 2
-  const y2 = b.y + H / 2
-  const xm = x1 + TRUNK
-  const dy = y2 - y1
-  if (Math.abs(dy) < 1) return `M${x1},${y1} H${b.x}`
-  const r = Math.min(7, Math.abs(dy) / 2)
-  const s = Math.sign(dy)
-  return `M${x1},${y1} H${xm - r} Q${xm},${y1} ${xm},${y1 + s * r} V${y2 - s * r} Q${xm},${y2} ${xm + r},${y2} H${b.x}`
+const R = 7 // corner radius
+
+/** From an owner's bottom edge down to a shared horizontal line, across, and down to the target. */
+function bus(x1: number, y1: number, x2: number, y2: number) {
+  const dx = x2 - x1
+  if (Math.abs(dx) < 1) return `M${x1},${y1} V${y2}`
+  const ym = y1 + LEVEL_GAP / 2
+  const r = Math.min(R, Math.abs(dx) / 2)
+  const s = Math.sign(dx)
+  return `M${x1},${y1} V${ym - r} Q${x1},${ym} ${x1 + s * r},${ym} H${x2 - s * r} Q${x2},${ym} ${x2},${ym + r} V${y2}`
+}
+
+/** Straight down along a trunk line, then right into a stacked box. */
+function down(x: number, y1: number, x2: number, y2: number) {
+  return `M${x},${y1} V${y2 - R} Q${x},${y2} ${x + R},${y2} H${x2}`
 }

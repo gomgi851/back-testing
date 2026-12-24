@@ -2910,9 +2910,8 @@ body {
   fill: #6db1f7;
   font-weight: 700;
 }
-.own-node.dim,
-.own-pct.dim {
-  opacity: 0.35;
+.own-node.dim {
+  opacity: 0.4;
 }
 .own-name {
   fill: var(--text);
@@ -2938,17 +2937,13 @@ body {
   stroke: var(--text-2);
 }
 .own-line.dim {
-  opacity: 0.35;
+  stroke: #252b34;
 }
-.own-pct rect {
-  fill: var(--bg);
-  stroke: var(--line);
-}
-.own-pct text {
-  fill: var(--text-2);
-  font-size: 11.5px;
-  font-weight: 700;
-  text-anchor: middle;
+.own-pct {
+  fill: var(--text);
+  font-size: 12.5px;
+  font-weight: 800;
+  text-anchor: end;
 }
 .own-legend {
   display: flex;
