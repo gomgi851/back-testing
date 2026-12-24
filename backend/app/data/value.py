@@ -33,11 +33,13 @@ import numpy as np
 import pandas as pd
 
 from .. import db
+from . import refresh
 from .prices import get_history
 
 log = logging.getLogger(__name__)
 
 TTL_HOURS = 24 * 7
+SERVE_STALE_HOURS = 24 * 45
 _CACHE_VERSION = 1
 
 _ROWS = {
@@ -169,6 +171,14 @@ def dcf(base: float, growth: float, discount: float, terminal: float, years: int
         pv += oe / (1 + discount) ** t
     tv = oe * (1 + terminal) / (discount - terminal)
     return pv + tv / (1 + discount) ** years
+
+
+def _restate_shares(raw: dict, prices: pd.DataFrame | None) -> dict:
+    """Count shares in the units of ``prices``, which already reflect splits after the statements were read."""
+    if prices is None or "split" not in prices or not raw.get("shares_outstanding") or not raw.get("fetched_at"):
+        return raw
+    since = prices["split"][prices.index > pd.Timestamp(raw["fetched_at"], unit="s")]
+    return raw | {"shares_outstanding": raw["shares_outstanding"] * float(since.prod())}
 
 
 def analyze(raw: dict, prices: pd.DataFrame | None) -> dict:
@@ -343,29 +353,66 @@ def analyze(raw: dict, prices: pd.DataFrame | None) -> dict:
 
 # ----------------------------------------------------------------------------- cache
 
-def _load_cached(symbol: str) -> dict | None:
-    s = db.kv_get(f"value:{symbol}")
-    if not s:
-        return None
+def _stored(symbol: str) -> dict | None:
+    """The stored copy, whatever its age."""
     try:
-        raw = json.loads(s)
+        raw = json.loads(db.kv_get(f"value:{symbol}") or "null")
     except ValueError:
         return None
-    if raw.get("v") != _CACHE_VERSION or time.time() - raw.get("fetched_at", 0) > TTL_HOURS * 3600:
-        return None
+    return raw if raw and raw.get("v") == _CACHE_VERSION else None
+
+
+def _load(symbol: str) -> dict:
+    """Stored statements at once (old ones are renewed meanwhile); wait only for new or very old ones."""
+    raw = _stored(symbol)
+    if not raw:
+        return _fetch(symbol)
+    age = time.time() - raw.get("fetched_at", 0)
+    key = f"value:{symbol}"
+    if age <= TTL_HOURS * 3600 or refresh.failing(key):
+        return raw
+    if age <= SERVE_STALE_HOURS * 3600:
+        refresh.background(key, lambda: _fetch(symbol))
+        return raw
+    try:
+        raw = _fetch(symbol)
+        refresh.report(key, True)
+    except Exception as e:  # noqa: BLE001 - an old copy beats none
+        log.warning("%s: keeping very old statements: %s", symbol, e)
+        refresh.report(key, False)
     return raw
 
 
+def _parts(raw: dict) -> set[str]:
+    """What the source gave us; used to tell an incomplete answer."""
+    rows = list((raw.get("years") or {}).values())
+    return {k for k in ("quote_type", "shares_outstanding") if raw.get(k)} | {
+        k for k in ("net_income", "equity", "operating_cf") if any(r.get(k) is not None for r in rows)}
+
+
+def _fetch(symbol: str) -> dict:
+    raw = fetch_raw(symbol)
+    old = _stored(symbol)
+    if old and _parts(old) - _parts(raw):  # part of the source did not answer: keep the good copy
+        raise ValueError(f"incomplete answer for {symbol}: no {', '.join(sorted(_parts(old) - _parts(raw)))}")
+    db.kv_set(f"value:{symbol}", json.dumps(raw))
+    return raw
+
+
+def renew(symbol: str) -> None:
+    old = _stored(symbol)
+    if not old or time.time() - old.get("fetched_at", 0) > (TTL_HOURS - 12) * 3600:
+        _fetch(symbol)
+
+
 def get(symbol: str) -> dict:
-    raw = _load_cached(symbol)
-    if raw is None:
-        raw = fetch_raw(symbol)
-        db.kv_set(f"value:{symbol}", json.dumps(raw))
+    raw = _load(symbol)
+    refresh.touch("value", symbol)  # only what exists
     try:
         prices = get_history(symbol).df
     except Exception:  # noqa: BLE001
         prices = None
-    return analyze(raw, prices)
+    return analyze(_restate_shares(raw, prices), prices)
 
 
 def _safe_get(symbol: str) -> dict:

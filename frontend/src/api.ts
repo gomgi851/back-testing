@@ -500,6 +500,8 @@ export type GroupDetail = {
   unlisted?: UnlistedCompany[]
   loops: string[][]
   missing: string[]
+  /** date of the oldest source when it could not be renewed for days */
+  outdated?: string | null
   total_cap: number
   double_counted: number | null
   head: string | null
@@ -538,8 +540,51 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   return res.json()
 }
 
+export type ScreenCompany = {
+  code: string
+  symbol: string
+  name: string
+  market: KrMarket
+  price: number
+  market_cap: number
+  pbr: number | null
+  per: number | null
+  roe: number | null
+  roe_recent: number | null
+  debt_ratio: number | null
+  return_yield: number | null
+  payout: number | null
+  /** null: the payments are not in the source, which is not the same as none */
+  return_years: number | null
+  buyback_share: number | null
+  /** scope: which checks were possible. group: all; float: only the free float */
+  risk: { scope: 'group' | 'float' | 'pending'; group: string | null; warnings: { key: string; title: string; value: string }[] }
+}
+export type KrScreen =
+  | { status: 'loading'; done: number; total: number; step: string; error: string | null }
+  | {
+      status: 'ready'
+      refreshing: boolean
+      years: number[]
+      /** when the prices were read (seconds) */
+      priced_at: number | null
+      coverage: { universe: number; finance: number; ownership: number }
+      companies: ScreenCompany[]
+    }
+export const fetchKrScreen = (signal?: AbortSignal) => getJson<KrScreen>('/api/kr-screen', signal)
+
 export const fetchGroups = (signal?: AbortSignal) => getJson<{ groups: GroupRow[]; loading: boolean }>('/api/groups', signal)
-export const fetchGroup = (id: string, signal?: AbortSignal) => getJson<GroupDetail>(`/api/groups/${id}`, signal)
+/** Group structures already seen in this visit: shown at once when picked again. */
+const seenGroups = new Map<string, { at: number; g: GroupDetail }>()
+export const seenGroup = (id: string) => {
+  const hit = seenGroups.get(id)
+  return hit && Date.now() - hit.at < 10 * 60_000 ? hit.g : null
+}
+export const fetchGroup = (id: string, signal?: AbortSignal) =>
+  getJson<GroupDetail>(`/api/groups/${id}`, signal).then((g) => {
+    if (!g.missing.length) seenGroups.set(id, { at: Date.now(), g })
+    return g
+  })
 export const fetchSplits = (signal?: AbortSignal) => getJson<{ cases: SplitCase[] }>('/api/splits', signal).then((r) => r.cases)
 export const fetchKrRisk = (symbols: string[], signal?: AbortSignal) =>
   getJson<{ items: Record<string, KrRisk> }>(`/api/kr-risk?symbols=${encodeURIComponent(symbols.join(','))}`, signal).then((r) => r.items)

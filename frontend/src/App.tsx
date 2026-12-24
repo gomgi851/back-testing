@@ -18,6 +18,7 @@ import BuybackPage from './pages/BuybackPage'
 import DividendsPage from './pages/DividendsPage'
 import GroupsPage from './pages/GroupsPage'
 import RankingPage from './pages/RankingPage'
+import ScreenPage from './pages/ScreenPage'
 import ValuePage from './pages/ValuePage'
 import { PAGES, navigate, onBacktestLoad, useRoute, type Page } from './router'
 import { theme } from './theme'
@@ -196,6 +197,12 @@ export default function App() {
       {visited.has('buyback') && (
         <main className="page-main" hidden={page !== 'buyback'}>
           <BuybackPage active={page === 'buyback'} t={theme} />
+          <Footer />
+        </main>
+      )}
+      {visited.has('screen') && (
+        <main className="page-main" hidden={page !== 'screen'}>
+          <ScreenPage active={page === 'screen'} />
           <Footer />
         </main>
       )}

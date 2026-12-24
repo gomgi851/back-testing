@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
@@ -18,8 +19,12 @@ import numpy as np
 import pandas as pd
 
 from .. import config, db
+from . import refresh
 
 log = logging.getLogger(__name__)
+
+# past the TTL a copy up to this old is served at once while a new one is fetched
+SERVE_STALE_HOURS = 96  # a long weekend
 
 FX_SYMBOL = "USDKRW=X"  # KRW per 1 USD
 
@@ -167,11 +172,20 @@ def _save(symbol: str, df: pd.DataFrame) -> None:
         )
 
 
+_frames: OrderedDict[str, tuple[float, pd.DataFrame]] = OrderedDict()  # last used tables, by fetch time
+MAX_FRAMES = 80
+
+
 def _load(symbol: str) -> tuple[pd.DataFrame, float] | None:
     with db.connect() as conn:
         meta = conn.execute("SELECT fetched_at, rows FROM price_meta WHERE symbol = ?", (symbol,)).fetchone()
         if not meta or meta[1] == 0:
             return None
+        with _locks_guard:
+            hit = _frames.get(symbol)
+            if hit and hit[0] == meta[0]:
+                _frames.move_to_end(symbol)
+                return hit[1].copy(), float(meta[0])
         df = pd.read_sql_query(
             "SELECT d, close, dividend, split FROM prices WHERE symbol = ? ORDER BY d",
             conn,
@@ -179,7 +193,11 @@ def _load(symbol: str) -> tuple[pd.DataFrame, float] | None:
         )
     df["d"] = pd.to_datetime(df["d"])
     df = df.set_index("d")
-    return df, float(meta[0])
+    with _locks_guard:
+        _frames[symbol] = (meta[0], df)
+        while len(_frames) > MAX_FRAMES:
+            _frames.popitem(last=False)
+    return df.copy(), float(meta[0])
 
 
 _locks: dict[str, threading.Lock] = {}
@@ -192,29 +210,76 @@ def _lock_for(symbol: str) -> threading.Lock:
 
 
 def get_history(symbol: str, max_age_hours: float | None = None) -> PriceHistory:
-    """Cached history for ``symbol``; refreshed from Yahoo when older than the TTL."""
+    """Cached history for ``symbol``. Past the TTL the old copy is served while a new one is fetched.
+
+    With ``max_age_hours`` the caller insists on that age and waits for the download.
+    """
     ttl = config.PRICE_TTL_HOURS if max_age_hours is None else max_age_hours
+    key = f"price:{symbol}"
+    cached = _load(symbol)  # no lock: a download in progress must not hold up readers of the old copy
+    if cached:
+        refresh.touch("price", symbol)
+        age = (time.time() - cached[1]) / 3600
+        if age < ttl:
+            return PriceHistory(symbol, cached[0], cached[1])
+        if refresh.failing(key):  # no use in waiting for the source again
+            return _outdated(symbol, cached)
+        if max_age_hours is None and age < SERVE_STALE_HOURS:
+            refresh.background(key, lambda: renew(symbol))
+            return PriceHistory(symbol, cached[0], cached[1])
+    h = _update(symbol, ttl)
+    if cached:
+        refresh.report(key, not h.stale)
+    else:
+        refresh.touch("price", symbol)  # only symbols that exist are kept fresh
+    return h
+
+
+def _outdated(symbol: str, cached: tuple[pd.DataFrame, float]) -> PriceHistory:
+    return PriceHistory(symbol, cached[0], cached[1], stale=True,
+                        notes=[f"{symbol}: 최신 데이터 갱신에 실패해 캐시된 데이터를 사용했습니다."])
+
+
+def renew(symbol: str, margin_hours: float = 0) -> None:
+    """Download again if the copy is within ``margin_hours`` of its TTL."""
+    ttl = config.PRICE_TTL_HOURS - margin_hours
+    with db.connect() as conn:
+        meta = conn.execute("SELECT fetched_at FROM price_meta WHERE symbol = ?", (symbol,)).fetchone()
+    if not meta or time.time() - meta[0] >= ttl * 3600:
+        if _update(symbol, ttl).stale:
+            raise DataNotFound(symbol, "refresh failed")
+
+
+def _update(symbol: str, ttl: float) -> PriceHistory:
     with _lock_for(symbol):
         cached = _load(symbol)
-        if cached and (time.time() - cached[1]) < ttl * 3600:
+        if cached and (time.time() - cached[1]) < ttl * 3600:  # another request was faster
             return PriceHistory(symbol, cached[0], cached[1])
         try:
             df = _download(symbol)
         except DataNotFound as e:
             if cached:
                 log.warning("refresh failed for %s, using cache: %s", symbol, e.reason)
-                return PriceHistory(
-                    symbol, cached[0], cached[1], stale=True,
-                    notes=[f"{symbol}: 최신 데이터 갱신에 실패해 캐시된 데이터를 사용했습니다."],
-                )
+                return _outdated(symbol, cached)
             raise
         _save(symbol, df)
         return PriceHistory(symbol, df, time.time())
 
 
+def versions(symbols: list[str]) -> tuple:
+    """When each symbol was last fetched: changes exactly when a result computed from them would."""
+    with db.connect() as conn:
+        rows = dict(conn.execute(
+            f"SELECT symbol, fetched_at FROM price_meta WHERE symbol IN ({','.join('?' * len(symbols))})", symbols))
+    return tuple(rows.get(s) for s in symbols)
+
+
 def get_many(symbols: list[str]) -> dict[str, PriceHistory]:
-    """Fetch several symbols in parallel. Raises DataNotFound for the first failure."""
+    """Fetch several symbols in parallel, for a backtest. Raises DataNotFound for the first failure.
+
+    Waits for prices within the TTL, so that all symbols end on about the same day.
+    """
     unique = list(dict.fromkeys(symbols))
     with ThreadPoolExecutor(max_workers=min(6, max(1, len(unique)))) as pool:
-        results = list(pool.map(get_history, unique))
+        results = list(pool.map(lambda s: get_history(s, config.PRICE_TTL_HOURS), unique))
     return dict(zip(unique, results))

@@ -1,0 +1,348 @@
+import { useEffect, useMemo, useState } from 'react'
+import { fetchKrScreen, type KrMarket, type KrScreen, type ScreenCompany } from '../api'
+import { Panel } from '../components/Panel'
+import { moneyShort, pct, pct2 } from '../format'
+import { navigate, onNavigate, sendToBacktest } from '../router'
+
+const PAGE = 50
+const STORE = 'backtest.screen.v1'
+const MARKET_LABEL: Record<KrMarket, string> = { kospi: '코스피', kosdaq: '코스닥' }
+
+type SortKey = 'pbr' | 'roe' | 'return_yield' | 'payout' | 'per' | 'debt_ratio' | 'market_cap'
+/** Label and whether the smallest value is the interesting one, so that it comes first. */
+const COLS: [SortKey, string, boolean][] = [
+  ['pbr', 'PBR', true],
+  ['roe', '3년 ROE', false],
+  ['return_yield', '환원수익률', false],
+  ['payout', '환원율', false],
+  ['per', 'PER', true],
+  ['debt_ratio', '부채비율', true],
+  ['market_cap', '시가총액', false],
+]
+
+type Risk = 'all' | 'clean' | 'flagged'
+/** Limits are kept as typed, in the unit shown; an empty one does not filter. */
+type Settings = { m: 'all' | KrMarket; pbr: string; roe: string; ry: string; risk: Risk; sort: SortKey }
+const DEFAULTS: Settings = { m: 'all', pbr: '1', roe: '8', ry: '3', risk: 'all', sort: 'return_yield' }
+
+function clean(s: Partial<Record<keyof Settings, unknown>>): Settings {
+  const limit = (k: 'pbr' | 'roe' | 'ry') => {
+    const v = s[k]
+    return typeof v === 'string' && v.length < 8 && (v === '' || Number.isFinite(Number(v))) ? v : DEFAULTS[k]
+  }
+  const one = <T extends string>(v: unknown, of: readonly T[], d: T) => (of.includes(v as T) ? (v as T) : d)
+  return {
+    m: one(s.m, ['all', 'kospi', 'kosdaq'] as const, DEFAULTS.m),
+    pbr: limit('pbr'),
+    roe: limit('roe'),
+    ry: limit('ry'),
+    risk: one(s.risk, ['all', 'clean', 'flagged'] as const, DEFAULTS.risk),
+    sort: one(s.sort, COLS.map(([k]) => k), DEFAULTS.sort),
+  }
+}
+
+function fromUrl(): Settings | null {
+  const q = new URLSearchParams(location.pathname.startsWith('/screen') ? location.search : '')
+  return [...q.keys()].some((k) => k in DEFAULTS) ? clean(Object.fromEntries(q)) : null
+}
+
+function load(): Settings {
+  const url = fromUrl()
+  if (url) return url
+  try {
+    return clean(JSON.parse(localStorage.getItem(STORE) || '{}') ?? {})
+  } catch {
+    return DEFAULTS
+  }
+}
+
+/** Unknown figures never pass a limit. */
+function passes(c: ScreenCompany, s: Settings): boolean {
+  const within = (v: number | null, limit: string, unit: number, max = false) =>
+    limit.trim() === '' || (v != null && (max ? v <= Number(limit) * unit : v >= Number(limit) * unit))
+  return (
+    (s.m === 'all' || c.market === s.m) &&
+    within(c.pbr, s.pbr, 1, true) &&
+    within(c.roe, s.roe, 0.01) &&
+    within(c.return_yield, s.ry, 0.01) &&
+    (s.risk === 'all' || (c.risk.scope !== 'pending' && c.risk.warnings.length > 0 === (s.risk === 'flagged')))
+  )
+}
+
+/** Collection has ended without the data, as opposed to one part failing on the way. */
+const stuck = (r: Extract<KrScreen, { status: 'loading' }>) => !!r.error && (r.step === 'finance' || r.done >= r.total)
+
+const times = (v: number | null, digits: number) => (v == null ? '–' : `${v.toFixed(digits)}배`)
+
+export default function ScreenPage({ active }: { active: boolean }) {
+  const [cfg, setCfg] = useState<Settings>(load)
+  const [data, setData] = useState<KrScreen | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const [limit, setLimit] = useState(PAGE)
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORE, JSON.stringify(cfg))
+    } catch {
+      /* storage unavailable */
+    }
+  }, [cfg])
+
+  // the address carries the conditions: a link or the back button sets them, any other visit keeps them
+  useEffect(() => {
+    if (!active) return
+    const read = () => {
+      if (!location.pathname.startsWith('/screen')) return
+      const url = fromUrl()
+      if (url) setCfg((c) => (JSON.stringify(c) === JSON.stringify(url) ? c : url))
+      else setCfg((c) => ({ ...c })) // writes the address again
+    }
+    read()
+    return onNavigate(read)
+  }, [active])
+  useEffect(() => {
+    if (active && location.pathname.startsWith('/screen')) history.replaceState(null, '', `/screen?${new URLSearchParams(cfg)}`)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cfg])
+
+  // while the server is still collecting it reports progress, or answers with what it has
+  useEffect(() => {
+    if (!active) return
+    const ctl = new AbortController()
+    let timer: number | undefined
+    const tick = () =>
+      fetchKrScreen(ctl.signal)
+        .then((r) => {
+          setData(r)
+          setError(null)
+          if (r.status === 'loading') timer = window.setTimeout(tick, stuck(r) ? 15_000 : 2000)
+          else if (r.refreshing) timer = window.setTimeout(tick, 15_000)
+        })
+        .catch((e) => {
+          if ((e as Error).name === 'AbortError') return
+          setError((e as Error).message || '불러오지 못했어요.')
+          timer = window.setTimeout(tick, 15_000)
+        })
+    tick()
+    return () => {
+      ctl.abort()
+      window.clearTimeout(timer)
+    }
+  }, [active])
+
+  const set = (p: Partial<Settings>) => {
+    setCfg((c) => ({ ...c, ...p }))
+    setLimit(PAGE)
+  }
+
+  const ready = data?.status === 'ready' ? data : null
+  const rows = useMemo(() => {
+    if (!ready) return []
+    const q = query.trim().toLowerCase()
+    // a search looks for one company, whatever the conditions say
+    const list = ready.companies.filter((c) => (q ? c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q) : passes(c, cfg)))
+    const up = COLS.find(([k]) => k === cfg.sort)![2]
+    return list.sort((a, b) => {
+      const x = a[cfg.sort]
+      const y = b[cfg.sort]
+      if (x == null || y == null) return Number(x == null) - Number(y == null)
+      return up ? x - y : y - x
+    })
+  }, [ready, query, cfg])
+
+  const limits: ['pbr' | 'roe' | 'ry', string, string, string][] = [
+    ['pbr', 'PBR', '배 이하', '0.1'],
+    ['roe', '3년 ROE', '% 이상', '1'],
+    ['ry', '환원수익률', '% 이상', '0.5'],
+  ]
+
+  return (
+    <div className="page">
+      <header className="page-head">
+        <h1>종목 찾기</h1>
+      </header>
+
+      <div className="rank-controls screen-controls">
+        <div className="field">
+          <span className="field-label">시장</span>
+          <div className="segmented small" role="radiogroup" aria-label="시장">
+            {(['all', 'kospi', 'kosdaq'] as const).map((v) => (
+              <button key={v} type="button" role="radio" aria-checked={cfg.m === v} className={cfg.m === v ? 'on' : ''} onClick={() => set({ m: v })}>
+                {v === 'all' ? '전체' : MARKET_LABEL[v]}
+              </button>
+            ))}
+          </div>
+        </div>
+        {limits.map(([k, label, unit, step]) => (
+          <label key={k} className="field">
+            <span className="field-label">{label}</span>
+            <span className="screen-limit">
+              <input type="number" step={step} value={cfg[k]} placeholder="–" onChange={(e) => set({ [k]: e.target.value })} />
+              {unit}
+            </span>
+          </label>
+        ))}
+        <label className="field">
+          <span className="field-label">구조</span>
+          <select value={cfg.risk} onChange={(e) => set({ risk: e.target.value as Risk })} aria-label="구조">
+            <option value="all">구조 모두</option>
+            <option value="clean">구조 문제 제외</option>
+            <option value="flagged">구조 문제만</option>
+          </select>
+        </label>
+        <label className="field grow">
+          <span className="field-label">검색</span>
+          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="회사 검색" />
+        </label>
+      </div>
+
+      {error && <p className="run-error">{error}</p>}
+      {!data && !error && <p className="muted center">불러오는 중…</p>}
+      {data?.status === 'loading' && (
+        <div className="panel sync-panel" role="status">
+          <strong>
+            {data.step === 'finance' ? '재무 자료를' : '공시 자료를'} {stuck(data) ? '받지 못했어요. 잠시 뒤 다시 받아요.' : '모으는 중이에요'}
+          </strong>
+          <div className="sync-bar" aria-hidden>
+            <i style={{ width: `${Math.max(4, data.total ? (data.done / data.total) * 100 : 0)}%` }} />
+          </div>
+          <span className="muted small">
+            {data.done} / {data.total}
+          </span>
+        </div>
+      )}
+
+      {ready && (
+        <Panel
+          title={`${rows.length.toLocaleString()}곳`}
+          aside={
+            <span className="rank-tools">
+              <span className="panel-aside">
+                {ready.refreshing ? '갱신 중, ' : ''}전체 {ready.coverage.universe.toLocaleString()}곳
+              </span>
+              <button type="button" className="ghost-btn sm" disabled={!rows.length} onClick={() => downloadCsv(rows)}>
+                CSV
+              </button>
+              <button
+                type="button"
+                className="ghost-btn sm"
+                disabled={!rows.length}
+                onClick={() =>
+                  sendToBacktest({
+                    name: `종목 찾기 상위 ${Math.min(10, rows.length)}`,
+                    assets: rows.slice(0, 10).map((c) => ({ symbol: c.symbol, name: c.name, tag: MARKET_LABEL[c.market] })),
+                  })
+                }
+              >
+                상위 10개 백테스트
+              </button>
+            </span>
+          }
+          note={`${ready.priced_at ? `주가는 ${new Date(ready.priced_at * 1000).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric' })}에 받은 값이에요. ` : ''}코스피 상위 500·코스닥 상위 300 중 시가총액 5,000억 원 이상 기업이 대상이에요. PBR과 PER은 현재 주가를 최근 4개 분기 기준 주당 순자산과 순이익으로 나눈 값, 3년 ROE는 회사마다 공시가 끝난 최근 3개 사업연도(12월 결산은 ${ready.years[0]}~${ready.years[2]}년) 평균이에요. 환원수익률은 같은 3년 동안 해마다 자사주를 사고 배당한 금액의 평균 ÷ 현재 시가총액(우선주 포함), 환원율은 3년 환원액 ÷ 3년 순이익이에요. 과거에 돌려준 금액이라 앞으로의 수익률이 아니고, 사들인 자사주가 모두 소각된 것도 아니에요. PBR이 낮은 데에는 이익 감소나 자산 부실 같은 이유가 있을 수 있어요. 구조는 14개 그룹의 상장사만 모두 점검하고, 나머지는 유동주식 비율만 봐요. 확인할 점이 없다는 것이 안전하다는 뜻은 아니에요. 적자이거나 자료가 없으면(배당 자료가 없는 일부 리츠 포함) –로 두고, 조건을 건 항목이 –인 회사는 결과에서 빼요.`}
+        >
+          <div className="table-wrap">
+            <table className="tbl clickable screen-tbl">
+              <thead>
+                <tr>
+                  <th scope="col">회사</th>
+                  {COLS.map(([k, label, up]) => (
+                    <th key={k} scope="col" aria-sort={cfg.sort !== k ? 'none' : up ? 'ascending' : 'descending'}>
+                      <button type="button" className={`sort-btn ${cfg.sort === k ? 'on' : ''}`} onClick={() => set({ sort: k })}>
+                        {label}
+                        <span aria-hidden>{up ? '▲' : '▼'}</span>
+                      </button>
+                    </th>
+                  ))}
+                  <th scope="col" className="screen-risk">
+                    구조
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.slice(0, limit).map((c) => (
+                  <Row key={c.code} c={c} collecting={ready.refreshing} />
+                ))}
+                {!rows.length && (
+                  <tr>
+                    <td colSpan={COLS.length + 2} className="muted center">
+                      {query ? '검색 결과가 없어요.' : '조건에 맞는 회사가 없어요.'}{' '}
+                      {!query && (
+                        <button type="button" className="ghost-btn sm" onClick={() => set(DEFAULTS)}>
+                          조건 초기화
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          {rows.length > limit && (
+            <button type="button" className="more-btn" onClick={() => setLimit((l) => l + PAGE * 2)}>
+              더 보기 ({(rows.length - limit).toLocaleString()}곳 남음)
+            </button>
+          )}
+        </Panel>
+      )}
+    </div>
+  )
+}
+
+function Row({ c, collecting }: { c: ScreenCompany; collecting: boolean }) {
+  const open = () => navigate('/value', `?add=${c.symbol}`)
+  return (
+    <tr tabIndex={0} onClick={open} onKeyDown={(e) => e.key === 'Enter' && open()}>
+      <th scope="row" className="name-cell">
+        <span>
+          {c.name}
+          <small>
+            {c.code} · {MARKET_LABEL[c.market]}
+          </small>
+        </span>
+      </th>
+      <td className="em">{times(c.pbr, 2)}</td>
+      <td>
+        {pct(c.roe)}
+        <small className="screen-sub">최근 {pct(c.roe_recent)}</small>
+      </td>
+      <td className="em">
+        {pct2(c.return_yield)}
+        <small className="screen-sub">{c.return_years == null ? '자료 없음' : c.buyback_share == null ? '없음' : c.buyback_share === 0 ? '배당만' : `자사주 ${(c.buyback_share * 100).toFixed(0)}%`}</small>
+      </td>
+      <td>
+        <span className={c.payout != null && c.payout > 1 ? 'flag-warn' : ''}>{pct(c.payout)}</span>
+        {c.return_years != null && <small className="screen-sub">3년 중 {c.return_years}번</small>}
+      </td>
+      <td>{times(c.per, 1)}</td>
+      <td>{c.debt_ratio == null ? '–' : `${Math.round(c.debt_ratio * 100).toLocaleString()}%`}</td>
+      <td>{moneyShort(c.market_cap, 'KRW')}</td>
+      <td className="screen-risk">
+        {c.risk.warnings.length ? (
+          c.risk.warnings.map((w) => (
+            <span key={w.key} className="flag-warn" title={w.value}>
+              {w.title}
+            </span>
+          ))
+        ) : (
+          <span className="muted">{{ group: '확인할 점 없음', float: '유동주식만 점검', pending: collecting ? '수집 중' : '자료 없음' }[c.risk.scope]}</span>
+        )}
+      </td>
+    </tr>
+  )
+}
+
+function downloadCsv(rows: ScreenCompany[]) {
+  const n = (v: number | null, k = 1, d = 2) => (v == null ? '' : (v * k).toFixed(d))
+  const head = ['종목코드', '회사', '시장', 'PBR', '3년 ROE(%)', '최근 ROE(%)', '환원수익률(%)', '환원율(%)', '자사주 비중(%)', 'PER', '부채비율(%)', '시가총액(원)', '구조에서 확인할 점']
+  const lines = rows.map((c) => [
+    `="${c.code}"`, c.name, MARKET_LABEL[c.market], n(c.pbr), n(c.roe, 100), n(c.roe_recent, 100), n(c.return_yield, 100), n(c.payout, 100, 1),
+    n(c.buyback_share, 100, 1), n(c.per), n(c.debt_ratio, 100, 1), c.market_cap.toFixed(0), c.risk.scope === 'pending' ? '미점검' : c.risk.warnings.map((w) => w.title).join(' / '),
+  ])
+  const csv = [head, ...lines].map((r) => r.map((x) => `"${String(x).replaceAll('"', '""')}"`).join(',')).join('\r\n')
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' }))
+  a.download = '종목찾기.csv'
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { fetchGroup, fetchGroups, fetchSplits, type GroupCompany, type GroupDetail, type UnlistedCompany, type CompanyNews, type GroupRow, type SplitCase } from '../api'
+import { fetchGroup, seenGroup, fetchGroups, fetchSplits, type GroupCompany, type GroupDetail, type UnlistedCompany, type CompanyNews, type GroupRow, type SplitCase } from '../api'
 import { splitOption } from '../charts'
 import EChart from '../components/EChart'
 import OwnershipChart, { unlistedId } from '../components/OwnershipChart'
@@ -255,7 +255,7 @@ function GroupPanel({
   onSelect: (company: string | null) => void
   jump: { current: boolean }
 }) {
-  const [g, setG] = useState<GroupDetail | null>(null)
+  const [g, setG] = useState<GroupDetail | null>(() => seenGroup(id))
   const [error, setError] = useState<string | null>(null)
   const card = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -398,6 +398,7 @@ function GroupPanel({
         </table>
       </div>
       {g.missing.length > 0 && <p className="muted small">자료를 받지 못한 회사: {g.missing.join(', ')}</p>}
+      {g.outdated && <p className="flag-warn small">자료를 새로 받지 못해 {day(g.outdated)} 자료가 섞여 있어요</p>}
     </Panel>
   )
 }

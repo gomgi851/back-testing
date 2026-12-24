@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 
-export type Page = 'backtest' | 'value' | 'groups' | 'dividends' | 'buyback' | 'ranking'
+export type Page = 'backtest' | 'screen' | 'value' | 'groups' | 'dividends' | 'buyback' | 'ranking'
 
 export const PAGES: { page: Page; path: string; label: string }[] = [
   { page: 'backtest', path: '/', label: '백테스트' },
+  { page: 'screen', path: '/screen', label: '종목 찾기' },
   { page: 'value', path: '/value', label: '가치투자' },
   { page: 'groups', path: '/groups', label: '기업구조' },
   { page: 'dividends', path: '/dividends', label: '배당' },
@@ -22,17 +23,19 @@ export function navigate(path: string, search = '') {
   window.dispatchEvent(new Event(EVENT))
 }
 
+/** Calls ``fn`` whenever the address changes. */
+export function onNavigate(fn: () => void): () => void {
+  window.addEventListener('popstate', fn)
+  window.addEventListener(EVENT, fn)
+  return () => {
+    window.removeEventListener('popstate', fn)
+    window.removeEventListener(EVENT, fn)
+  }
+}
+
 export function useRoute(): Page {
   const [page, setPage] = useState<Page>(() => pageOf(location.pathname))
-  useEffect(() => {
-    const on = () => setPage(pageOf(location.pathname))
-    window.addEventListener('popstate', on)
-    window.addEventListener(EVENT, on)
-    return () => {
-      window.removeEventListener('popstate', on)
-      window.removeEventListener(EVENT, on)
-    }
-  }, [])
+  useEffect(() => onNavigate(() => setPage(pageOf(location.pathname))), [])
   return page
 }
 

@@ -1,0 +1,215 @@
+"""One table to find Korean companies: price, profitability, shareholder returns, structure.
+
+Combines what the other modules already collect (KIND buybacks and dividends, Naver market
+caps, WiseReport shareholders) with ``kr_finance``. Nothing here waits for a source: missing
+parts are collected in the background and show up as None / "pending" until they arrive.
+
+Ratios are fractions. None means unknown or meaningless (losses), never zero.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time
+from datetime import date
+
+from .. import db
+from . import groups, kr_finance, kr_returns, refresh
+
+log = logging.getLogger(__name__)
+
+MARKETS = ["kospi", "kosdaq"]
+SPAN = 3  # completed fiscal years to average over
+RESULT_TTL = 300
+
+
+def fiscal_years(today: date) -> list[int]:
+    """The last ``SPAN`` years whose annual reports are out (they are filed by the end of March)."""
+    last = today.year - (1 if today.month >= 4 else 2)
+    return list(range(last - SPAN + 1, last + 1))
+
+
+def _reported(rows: list[dict], today: date) -> list[dict]:
+    """The last ``SPAN`` periods that ended over three months ago, by when their dividends are filed too.
+    A company's own periods count: some close their books in March."""
+    now = today.year * 12 + today.month
+    return [r for r in rows if r["year"] * 12 + r["month"] + 3 < now][-SPAN:]
+
+
+def _yearly(rows: list[dict]) -> bool:
+    """Whether the periods are full years: some trusts close their books twice a year."""
+    months = [r["year"] * 12 + r["month"] for r in rows]
+    return all(b - a == 12 for a, b in zip(months, months[1:]))
+
+
+def company(u: dict, fin: dict | None, returns: dict[int, tuple[float, float]], today: date) -> dict:
+    """The figures of one company. ``returns``: {year: (buybacks, dividends)} in won. Pure function."""
+    cap = u["market_cap"] + (u.get("pref_cap") or 0.0)  # dividends include those on preferred shares
+    recent = (fin or {}).get("recent") or {}
+    eps, bps = recent.get("eps"), recent.get("bps")
+    rows = _reported((fin or {}).get("years") or [], today)
+    full = len(rows) == SPAN and _yearly(rows) and rows[-1]["year"] >= today.year - 2
+    years = [r["year"] for r in rows] if full else fiscal_years(today)
+    # with equity wiped out, return on equity and debt to equity lose their meaning
+    sound = [(r.get("debt_ratio") or 0) >= 0 and (r.get("bps") is None or r["bps"] > 0) for r in rows]
+    roes = [r.get("roe") for r in rows] if all(sound) else [None]
+    recovering = not all(sound[-1:])  # equity is only just positive again: the ratio would be huge
+    incomes = [r.get("net_income") for r in rows]
+
+    buyback = sum(returns.get(y, (0.0, 0.0))[0] for y in years)
+    dividend = sum(returns.get(y, (0.0, 0.0))[1] for y in years)
+    total = buyback + dividend
+    # KIND's table leaves out some trusts and funds: a payment it does not show is unknown, not zero
+    known = full and all(returns.get(y, (0.0, 0.0))[1] > 0 or not r.get("dps") for y, r in zip(years, rows))
+    income = sum(incomes) if full and None not in incomes else None
+    debt = next((r.get("debt_ratio") for r in reversed(rows)), None)
+    return {
+        "code": u["code"], "symbol": f"{u['code']}.{'KS' if u['market'] == 'kospi' else 'KQ'}",
+        "name": u["name"], "market": u["market"], "price": u["price"], "market_cap": u["market_cap"],
+        "pbr": u["price"] / bps if bps and bps > 0 else None,
+        "per": u["price"] / eps if eps and eps > 0 else None,
+        "roe": sum(roes) / len(roes) / 100 if full and None not in roes else None,
+        "roe_recent": eps / bps if not recovering and eps is not None and bps and bps > 0 else None,
+        "debt_ratio": debt / 100 if debt is not None and debt >= 0 else None,
+        "return_yield": total / SPAN / cap if known and cap > 0 else None,
+        "payout": total / income if known and income and income > 0 else None,
+        "return_years": sum(1 for y in years if sum(returns.get(y, (0.0, 0.0))) > 0) if known else None,
+        "years": years,
+        "buyback_share": buyback / total if known and total > 0 else None,
+    }
+
+
+def dividend_year(r: dict, years: set[int], fin: dict | None) -> int:
+    """The business year of a KIND dividend row. It is one too late for companies that fix the dividend
+    after the books close; the amount per share in the yearly results tells. ``years``: all with a row."""
+    dps = {x["year"]: x.get("dps") for x in (fin or {}).get("years") or []}
+    y = r["year"]
+    late = y - 1 not in years and r["dps"] and dps.get(y - 1) == r["dps"] and dps.get(y) != r["dps"]
+    return y - 1 if late else y
+
+
+def _owners() -> dict[str, dict]:
+    """{code: {"t", "data"}}"""
+    with db.connect() as conn:
+        rows = conn.execute("SELECT k, v FROM kv WHERE k >= 'own:' AND k < 'own;'").fetchall()
+    return {k[4:]: b for k, b in ((k, json.loads(v)) for k, v in rows) if b.get("v") == groups._VERSION}
+
+
+def _risk(code: str, owners: dict[str, dict], structures: dict[str, dict | None]) -> dict:
+    """Which structure checks were possible, and those that need a look."""
+    group = groups.GROUP_OF.get(code)
+    structure = structures.get(group) if group else None
+    own = owners.get(code)
+    if not own and not structure:
+        return {"scope": "pending", "group": group, "warnings": []}
+    found = groups.signals(code, structure, own)
+    return {"scope": "group" if structure else "float", "group": group,
+            "warnings": [{k: s[k] for k in ("key", "title", "value")} for s in found if s["status"] == "warn"]}
+
+
+OWN_AGE = 14 * 86400  # shareholders change slowly; group members are renewed more often by ``groups``
+_tried: dict[str, float] = {}  # company without a shareholder table -> when it was asked for
+
+
+def _collect_owners(codes: list[str]) -> None:
+    down = 0
+    for c in codes:
+        try:
+            groups.renew_ownership(c)
+            down = 0
+        except ValueError as e:  # trusts have no such table
+            log.info("no ownership for %s: %s", c, e)
+            _tried[c] = time.time()
+        except Exception as e:  # noqa: BLE001
+            down += 1
+            if down >= 5:
+                raise  # the source is down: ``refresh`` tries again later
+            log.warning("ownership of %s failed: %s", c, e)
+
+
+_memo: tuple[float, dict] | None = None  # (valid until, result)
+_lock = threading.Lock()
+
+
+def screen(today: date | None = None) -> dict:
+    """Every company of the shareholder-return universe with its figures, or the progress so far."""
+    global _memo
+    if _memo and time.time() < _memo[0]:
+        return _memo[1]
+    today = today or date.today()
+    st = kr_returns.status(*_span(today), MARKETS)
+    if not st["ready"]:
+        return {"status": "loading", **st}
+    with _lock:
+        if _memo and time.time() < _memo[0]:
+            return _memo[1]
+        out, settled = _build(today, st["refreshing"])
+        if out["status"] == "ready":  # while parts are still arriving, look again soon
+            _memo = (time.time() + (RESULT_TTL if settled else 10), out)
+    return out
+
+
+def _span(today: date) -> tuple[int, int]:
+    """Years of filings to read: one more on either side, as companies differ in their latest report."""
+    years = fiscal_years(today)
+    return years[0] - 1, min(years[-1] + 1, today.year)
+
+
+def _build(today: date, repricing: bool) -> tuple[dict, bool]:
+    data = kr_returns.load(*_span(today), MARKETS)
+    chosen = kr_returns.select_universe(data["universe"], MARKETS)
+    codes = [u["code"] for u in chosen]
+    shares = {u["code"]: u["market_cap"] / u["price"] if u["price"] else None for u in chosen}
+    kr_finance.collector.start(shares)
+    fin = kr_finance.cached(codes)
+    collecting = kr_finance.collector.running()
+    if collecting and len(fin) < len(codes) * 0.9:
+        return {"status": "loading", "ready": False, "done": len(fin), "total": len(codes), "step": "finance",
+                "error": None}, False
+    if len(fin) < len(codes) / 2:  # a list without figures would look like "nothing found"
+        return {"status": "loading", "ready": False, "done": len(fin), "total": len(codes), "step": "finance",
+                "error": "source"}, False
+    for c, box in fin.items():
+        if kr_finance.split_since(box, shares[c]):
+            fin[c] = box | {"recent": {}}
+
+    owners = _owners()
+    now = time.time()
+    missing = [c for c in codes if c not in owners and now - _tried.get(c, 0.0) > 86400]
+    # every collected copy was made on the same day, so they also grow old together: a part at a time
+    old = sorted((c for c in codes if c in owners and now - owners[c]["t"] > OWN_AGE), key=lambda c: owners[c]["t"])[:60]
+    if missing or old:
+        refresh.background("owners", lambda: _collect_owners(missing + old))
+    asking = bool(missing) and not refresh.failing("owners")
+    structures: dict[str, dict | None] = {}
+    for g in {groups.GROUP_OF[c] for c in codes if c in groups.GROUP_OF}:
+        try:
+            structures[g] = groups.get(g) if groups._ready(g) else None
+        except Exception as e:  # noqa: BLE001 - its members are then checked like any other company
+            log.warning("structure of %s failed: %s", g, e)
+            structures[g] = None
+
+    returns: dict[str, dict[int, list[float]]] = {}
+    for r in data["treasury"]:
+        returns.setdefault(r["kcode"], {}).setdefault(int(r["date"][:4]), [0.0, 0.0])[0] += r["amount"]
+    by_code = {c[:5]: b for c, b in fin.items()}
+    paid: dict[str, set[int]] = {}
+    for r in data["dividends"]:
+        paid.setdefault(r["kcode"], set()).add(r["year"])
+    for r in data["dividends"]:
+        year = dividend_year(r, paid[r["kcode"]], by_code.get(r["kcode"]))
+        returns.setdefault(r["kcode"], {}).setdefault(year, [0.0, 0.0])[1] += r["total"]
+    tables = {c: b["data"] for c, b in owners.items()}
+    companies = [company(u, fin.get(u["code"]), {y: tuple(v) for y, v in returns.get(u["code"][:5], {}).items()}, today)
+                 | {"risk": _risk(u["code"], tables, structures)} for u in chosen]
+    out = {
+        "status": "ready", "refreshing": repricing or collecting or asking, "years": fiscal_years(today),
+        "priced_at": kr_returns.stored_at("universe"),
+        "coverage": {"universe": len(codes), "finance": sum(c["pbr"] is not None for c in companies),
+                     "ownership": sum(c["risk"]["scope"] != "pending" for c in companies)},
+        "finance_from": min((b["t"] for b in fin.values()), default=None),
+        "companies": companies,
+    }
+    return out, not (repricing or collecting or asking)

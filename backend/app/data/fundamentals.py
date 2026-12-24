@@ -25,11 +25,13 @@ import numpy as np
 import pandas as pd
 
 from .. import db
+from . import refresh
 from .prices import get_history
 
 log = logging.getLogger(__name__)
 
 TTL_HOURS = 24 * 7
+SERVE_STALE_HOURS = 24 * 45
 _CACHE_VERSION = 1
 
 
@@ -129,7 +131,9 @@ def shares_by_year(points: list[list], splits: pd.Series) -> dict[int, float]:
     sp = splits[splits != 1.0] if splits is not None and len(splits) else pd.Series(dtype=float)
     if len(sp):
         # factor(t) = product of splits dated after t
-        factors = np.array([float(sp[sp.index > d].prod()) for d in s.index])
+        sp = sp.sort_index()
+        after = np.append(np.cumprod(sp.to_numpy()[::-1])[::-1], 1.0)  # after[i]: splits from the i-th on
+        factors = after[sp.index.searchsorted(s.index, side="right")]
         s = s * factors
     yearly = s.groupby(s.index.year).median()
     return {int(y): float(v) for y, v in yearly.items()}
@@ -192,24 +196,59 @@ def summarize(raw: dict, splits: pd.Series | None, this_year: int) -> dict:
     return out
 
 
-def _load_cached(symbol: str) -> dict | None:
-    s = db.kv_get(f"fund:{symbol}")
-    if not s:
-        return None
+def _stored(symbol: str) -> dict | None:
+    """The stored copy, whatever its age."""
     try:
-        raw = json.loads(s)
+        raw = json.loads(db.kv_get(f"fund:{symbol}") or "null")
     except ValueError:
         return None
-    if raw.get("v") != _CACHE_VERSION or time.time() - raw.get("fetched_at", 0) > TTL_HOURS * 3600:
-        return None
+    return raw if raw and raw.get("v") == _CACHE_VERSION else None
+
+
+def _load(symbol: str) -> dict:
+    """Stored statements at once (old ones are renewed meanwhile); wait only for new or very old ones."""
+    raw = _stored(symbol)
+    if not raw:
+        return _fetch(symbol)
+    age = time.time() - raw.get("fetched_at", 0)
+    key = f"fund:{symbol}"
+    if age <= TTL_HOURS * 3600 or refresh.failing(key):
+        return raw
+    if age <= SERVE_STALE_HOURS * 3600:
+        refresh.background(key, lambda: _fetch(symbol))
+        return raw
+    try:
+        raw = _fetch(symbol)
+        refresh.report(key, True)
+    except Exception as e:  # noqa: BLE001 - an old copy beats none
+        log.warning("%s: keeping very old statements: %s", symbol, e)
+        refresh.report(key, False)
     return raw
 
 
+def _parts(raw: dict) -> set[str]:
+    """What the source gave us; used to tell an incomplete answer."""
+    return {k for k in ("quote_type", "annual", "shares") if raw.get(k)}
+
+
+def _fetch(symbol: str) -> dict:
+    raw = fetch_raw(symbol)
+    old = _stored(symbol)
+    if old and _parts(old) - _parts(raw):  # part of the source did not answer: keep the good copy
+        raise ValueError(f"incomplete answer for {symbol}: no {', '.join(sorted(_parts(old) - _parts(raw)))}")
+    db.kv_set(f"fund:{symbol}", json.dumps(raw))
+    return raw
+
+
+def renew(symbol: str) -> None:
+    old = _stored(symbol)
+    if not old or time.time() - old.get("fetched_at", 0) > (TTL_HOURS - 12) * 3600:
+        _fetch(symbol)
+
+
 def get(symbol: str) -> dict:
-    raw = _load_cached(symbol)
-    if raw is None:
-        raw = fetch_raw(symbol)
-        db.kv_set(f"fund:{symbol}", json.dumps(raw))
+    raw = _load(symbol)
+    refresh.touch("fund", symbol)  # only what exists
     try:
         splits = get_history(symbol).df["split"]
     except Exception:  # noqa: BLE001 - price data missing just means no split adjustment

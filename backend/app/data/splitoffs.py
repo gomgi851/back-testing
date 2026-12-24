@@ -15,12 +15,15 @@ basket it became.
 
 from __future__ import annotations
 
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
 import pandas as pd
 
-from .prices import DataNotFound, get_history
+from .. import config
+from .prices import DataNotFound, get_history, versions
+from .refresh import touch
 
 KOSPI = "^KS11"
 
@@ -142,8 +145,25 @@ def study(case: Case, closes: dict[str, pd.Series]) -> dict:
     return out
 
 
+_studies: tuple[tuple, list[dict]] | None = None  # (price versions, result)
+
+
 def studies() -> list[dict]:
+    """Every case, computed again only when a price history has been renewed."""
+    global _studies
     symbols = {KOSPI} | {c.parent for c in CASES} | {c.child for c in CASES if c.child}
+    for s in symbols:
+        touch("price", s)  # kept fresh by the refresh rounds even while the result is reused
+    now = versions(sorted(symbols))
+    fresh = None not in now and time.time() - min(now) < config.PRICE_TTL_HOURS * 3600
+    if _studies and _studies[0] == now and fresh:
+        return _studies[1]
+    out = _compute(symbols)
+    _studies = (now, out)
+    return out
+
+
+def _compute(symbols: set[str]) -> list[dict]:
 
     def load(s: str) -> pd.Series | None:
         try:

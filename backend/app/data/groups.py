@@ -35,6 +35,7 @@ import lxml.html
 import numpy as np
 
 from .. import db
+from . import refresh
 from .kr_returns import NAVER_API, _http, _num
 
 log = logging.getLogger(__name__)
@@ -229,38 +230,55 @@ def _box(key: str) -> dict | None:
     return box if box.get("v") == _VERSION else None
 
 
-def _through_cache(key: str, ttl: float, fetch):
-    """Fresh cache, else fetch, else whatever old copy exists."""
-    box = _box(key)
-    if box and time.time() - box["t"] < ttl:
-        return box["data"]
-    try:
-        data = fetch()
-    except Exception as e:  # noqa: BLE001 - network or layout problem
-        if box:
-            log.warning("refresh failed for %s, using the old copy: %s", key, e)
-            return box["data"]
-        raise
+_generation_lock = threading.Lock()
+_generation = 0  # goes up whenever a cached source changes; results computed from them are then redone
+
+
+def _store(key: str, data):
+    global _generation
     db.kv_set(key, json.dumps({"v": _VERSION, "t": time.time(), "data": data}, ensure_ascii=False))
+    with _generation_lock:
+        _generation += 1
     return data
+
+
+def _through_cache(key: str, ttl: float, fetch):
+    """The cached copy, whatever its age (an old one is renewed in the background), else fetch."""
+    def store():
+        return _store(key, fetch())
+
+    box = _box(key)
+    if not box:
+        return store()
+    if time.time() - box["t"] >= ttl:
+        refresh.background(key, store)
+    return box["data"]
 
 
 _wise = threading.Semaphore(3)  # at most 3 requests at a time to the source
 
 
 def ownership(code: str) -> dict:
-    def fetch() -> dict:
-        with _wise:
-            r = _http().get(WISE_URL, params={"cmp_cd": code}, timeout=20)
-            time.sleep(0.15)
-        r.raise_for_status()
-        r.encoding = "utf-8"
-        data = parse_ownership(r.text)
-        if not data["major"] and not data["others"]:
-            raise ValueError(f"no shareholder table for {code}")
-        return data
+    return _through_cache(f"own:{code}", OWN_TTL, lambda: _fetch_ownership(code))
 
-    return _through_cache(f"own:{code}", OWN_TTL, fetch)
+
+def renew_ownership(code: str) -> None:
+    """Fetch and store the table now, unless there is a fresh copy."""
+    box = _box(f"own:{code}")
+    if not box or time.time() - box["t"] >= OWN_TTL:
+        _store(f"own:{code}", _fetch_ownership(code))
+
+
+def _fetch_ownership(code: str) -> dict:
+    with _wise:
+        r = _http().get(WISE_URL, params={"cmp_cd": code}, timeout=20)
+        time.sleep(0.15)
+    r.raise_for_status()
+    r.encoding = "utf-8"
+    data = parse_ownership(r.text)
+    if not data["major"] and not data["others"]:
+        raise ValueError(f"no shareholder table for {code}")
+    return data
 
 
 _caps_lock = threading.Lock()
@@ -467,7 +485,43 @@ def find_loops(codes: list[str], stakes: np.ndarray, min_stake: float = 0.01) ->
     return out
 
 
+_results: dict[str, tuple[int, float, dict]] = {}  # group -> (generation, computed at, result)
+RESULT_TTL = 1800  # look at the age of the sources again after this long
+
+
 def get(group: str) -> dict:
+    """The group's structure, computed again only when a source has changed. Do not modify the result."""
+    hit = _results.get(group)
+    if hit and hit[0] == _generation and time.time() - hit[1] < RESULT_TTL:
+        return hit[2]
+    return _renew(group)
+
+
+def _renew(group: str) -> dict:
+    generation = _generation
+    data = _compute(group)
+    if not data["missing"]:
+        _results[group] = (generation, time.time(), data)
+    return data
+
+
+def warm() -> None:
+    """Compute every group again, which also renews sources past their age."""
+    for g in GROUPS:
+        try:
+            _renew(g)
+        except Exception as e:  # noqa: BLE001
+            log.warning("group %s not renewed: %s", g, e)
+
+
+def _outdated(codes: list[str]) -> str | None:
+    """The date of the oldest source if it is well past its age (the refresh keeps failing), else None."""
+    ages = [(CAPS_KEY, CAPS_TTL + 2 * 86400)] + [(f"own:{c}", OWN_TTL + 7 * 86400) for c in codes]
+    late = [b["t"] for key, limit in ages if (b := _box(key)) and time.time() - b["t"] > limit]
+    return time.strftime("%Y-%m-%d", time.localtime(min(late))) if late else None
+
+
+def _compute(group: str) -> dict:
     market = caps()
     codes = [c for c in GROUPS[group]["members"] if c in market]
 
@@ -482,14 +536,14 @@ def get(group: str) -> dict:
         owners = {c: o for c, o in zip(codes, ex.map(load, codes)) if o}
     if not owners:
         raise RuntimeError("지분 정보를 가져오지 못했습니다.")
-    return analyze(group, market, owners)
+    return analyze(group, market, owners) | {"outdated": _outdated(codes)}
 
 
 _loading = threading.Lock()
 
 
 def _ready(group: str) -> bool:
-    return all(_box(f"own:{c}") for c in GROUPS[group]["members"])
+    return group in _results or all(_box(f"own:{c}") for c in GROUPS[group]["members"])
 
 
 def _load_all() -> None:
@@ -513,8 +567,9 @@ def _issues(d: dict) -> list[dict]:
 def overview() -> dict:
     """Headline numbers per group; groups not loaded yet are fetched in the background."""
     rows, waiting = [], False
+    have_caps = _box(CAPS_KEY) is not None
     for g, v in GROUPS.items():
-        if not _box(CAPS_KEY) or not _ready(g):
+        if not have_caps or not _ready(g):
             waiting = True
             rows.append({"id": g, "name": v["name"], "ready": False})
             continue

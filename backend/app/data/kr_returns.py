@@ -54,6 +54,7 @@ MIN_MARKET_CAP = 500_000_000_000  # 5,000억원
 FIRST_YEAR = 2010
 REQUEST_GAP = 0.8  # seconds between requests to the same site
 _CACHE_VERSION = 1
+RETRY_AFTER = 300  # seconds before a failed dataset is asked for again
 
 _EXCLUDED_PREFIXES = ("KODEX", "TIGER", "KOSEF", "KBSTAR", "KINDEX", "HANARO", "ARIRANG", "SOL", "ACE",
                       "TIMEFOLIO", "RISE", "PLUS")
@@ -250,6 +251,7 @@ def fetch_dividend_info(year: int, market: str) -> list[dict]:
 
 def fetch_universe() -> list[dict]:
     out: list[dict] = []
+    preferred: dict[str, float] = {}  # first five characters of the code -> market cap of preferred shares
     for market, label in (("kospi", "KOSPI"), ("kosdaq", "KOSDAQ")):
         pages = TOP_LIMITS[market] // 100 + 2  # ETFs/preferreds are skipped, so read a bit further
         for page in range(1, pages + 1):
@@ -263,13 +265,17 @@ def fetch_universe() -> list[dict]:
                 smallest = cap
                 code = str(s.get("itemCode") or "")
                 name = str(s.get("stockName") or "")
-                if s.get("stockEndType") != "stock" or not re.fullmatch(r"\d{5}0", code) or is_excluded_name(name):
+                if s.get("stockEndType") != "stock" or not re.fullmatch(r"\d[0-9A-Z]{5}", code) or is_excluded_name(name):
+                    continue
+                if code[-1] != "0":
+                    preferred[code[:5]] = preferred.get(code[:5], 0.0) + cap
                     continue
                 out.append({"code": code, "name": name, "market": market,
                             "price": _num(s.get("closePrice")), "market_cap": cap})
             if not stocks or (smallest is not None and smallest < MIN_MARKET_CAP):
                 break
-    return out
+    # only preferred shares above the size limit are read; the smaller ones hardly matter
+    return [u | {"pref_cap": preferred.get(u["code"][:5], 0.0)} for u in out]
 
 
 def fetch_payment_counts(codes: dict[str, str]) -> dict[str, dict[int, int]]:
@@ -320,11 +326,19 @@ def _cached(key: str, year: int | None) -> object | None:
         return None
     if box.get("v") != _CACHE_VERSION or time.time() - box.get("t", 0) > _ttl(year):
         return None
+    if key == "universe" and any("pref_cap" not in u for u in box["data"][:1]):
+        return None  # written before preferred shares were read: still usable, but fetch it again
     return box["data"]
 
 
 def _store(key: str, data: object) -> None:
     db.kv_set(f"krr:{key}", json.dumps({"v": _CACHE_VERSION, "t": time.time(), "data": data}, ensure_ascii=False))
+
+
+def stored_at(key: str) -> float | None:
+    """When the stored copy was fetched."""
+    raw = db.kv_get(f"krr:{key}")
+    return json.loads(raw).get("t") if raw else None
 
 
 def _stale(key: str) -> object | None:
@@ -356,6 +370,7 @@ class _Sync:
         self.total = 0
         self.step = ""
         self.error: str | None = None
+        self.failed: dict[str, float] = {}  # dataset -> when it last failed
 
     def running(self) -> bool:
         return self.thread is not None and self.thread.is_alive()
@@ -363,6 +378,10 @@ class _Sync:
     def start(self, missing: list[tuple[str, int | None, Callable[[], object]]], need_counts: bool) -> None:
         with self.lock:
             if self.running():
+                return
+            # a source that has just failed is left alone for a while, however often a page asks
+            missing = [j for j in missing if time.time() - self.failed.get(j[0], 0.0) > RETRY_AFTER]
+            if not missing and not need_counts:
                 return
             self.done, self.total, self.error = 0, len(missing) + (1 if need_counts else 0), None
             self.thread = threading.Thread(target=self._run, args=(missing, need_counts), daemon=True)
@@ -374,8 +393,10 @@ class _Sync:
                 self.step = key
                 try:
                     _store(key, fn())
+                    self.failed.pop(key, None)
                 except Exception as e:  # keep going; a failed year falls back to stale data or stays empty
                     log.warning("kr-returns: %s failed: %s", key, e)
+                    self.failed[key] = time.time()
                     self.error = f"{key}: {e}"
                 self.done += 1
             if need_counts:
@@ -408,6 +429,16 @@ def status(start: int, end: int, markets: list[str]) -> dict:
     return {"ready": True, "refreshing": _sync.running()}
 
 
+def settle_years(rows: list[dict], today: date) -> list[dict]:
+    """Companies that fix the dividend after the books close are listed under the year of the record
+    date: a dividend for a period that has not ended yet belongs to the period before it."""
+    have = {(r["kcode"], r["year"]) for r in rows}
+
+    def early(r: dict) -> bool:
+        return (r["year"], int(r["month"] or 12)) >= (today.year, today.month) and (r["kcode"], r["year"] - 1) not in have
+    return [r | {"year": r["year"] - 1} if early(r) else r for r in rows]
+
+
 def load(start: int, end: int, markets: list[str]) -> dict:
     def get(key: str, year: int | None):
         v = _cached(key, year)
@@ -415,7 +446,9 @@ def load(start: int, end: int, markets: list[str]) -> dict:
 
     universe = get("universe", None)
     treasury = [e for y in range(start, end + 1) for m in markets for e in get(f"tr:{m}:{y}", y)]
-    dividends = [r for y in range(start, end + 1) for m in markets for r in get(f"div:{m}:{y}", y)]
+    # one year more on either side, for ``settle_years``; those only as far as they are stored
+    dividends = [r for y in range(start - 1, end + 2) for m in markets for r in get(f"div:{m}:{y}", y)]
+    dividends = [r for r in settle_years(dividends, date.today()) if start <= r["year"] <= end]
     payments = _cached("payments", None) or _stale("payments") or {}
     return {"universe": universe, "treasury": treasury, "dividends": dividends, "payments": payments}
 

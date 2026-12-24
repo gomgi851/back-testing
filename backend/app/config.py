@@ -28,3 +28,6 @@ SKIP_SYMBOL_REFRESH = os.environ.get("BT_SKIP_SYMBOL_REFRESH") == "1"
 # Collect the default Korean shareholder-return ranking (last 5 years) in the background at
 # startup so the ranking page opens instantly. Set BT_PREWARM_RANKING=0 to turn it off.
 PREWARM_RANKING = os.environ.get("BT_PREWARM_RANKING", "1") == "1"
+
+# Keep recently viewed symbols and the group data fresh in the background. Set BT_REFRESH=0 to turn it off.
+REFRESH = os.environ.get("BT_REFRESH", "1") == "1"

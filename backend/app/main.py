@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config
-from .data import fundamentals, groups, kr_returns, prices, splitoffs, value
+from .data import fundamentals, groups, kr_returns, kr_screen, prices, refresh, splitoffs, value
 from .data.symbols import symbol_index
 from .engine import dividends as DV
 from .engine.backtest import BacktestError, run_backtest
@@ -34,13 +34,26 @@ def _prewarm_ranking() -> None:
         log.warning("ranking warm-up failed: %s", e)
 
 
+def _renew(kind: str, symbol: str) -> None:
+    {"price": lambda s: prices.renew(s, margin_hours=0.5), "value": value.renew, "fund": fundamentals.renew}[kind](symbol)
+
+
+def _refresh_shared() -> None:
+    groups.warm()
+    splitoffs.studies()
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     # Load the symbol list in the background so startup is instant.
     threading.Thread(target=symbol_index.ensure_loaded, name="symbols", daemon=True).start()
     if config.PREWARM_RANKING:
         threading.Thread(target=_prewarm_ranking, name="ranking", daemon=True).start()
+    if config.REFRESH:
+        refresh.start(_renew, _refresh_shared)
     yield
+    if config.REFRESH:
+        refresh.stop()
 
 
 app = FastAPI(
@@ -159,6 +172,12 @@ def kr_returns_ranking(
     return {"status": "ready", "refreshing": st.get("refreshing", False), **out}
 
 
+@app.get("/api/kr-screen")
+def get_kr_screen() -> dict:
+    """Valuation, returns and structure of every company in the ranking's universe."""
+    return kr_screen.screen()
+
+
 @app.get("/api/kr-returns/{code}/history")
 def kr_returns_company_history(
     code: str,
@@ -168,8 +187,8 @@ def kr_returns_company_history(
     shifts: int = Query(5, ge=2, le=8),
 ) -> dict:
     """The company's rank over the same-length window shifted back year by year."""
-    if not re.fullmatch(r"\d{6}", code):
-        raise HTTPException(400, "종목 코드는 6자리 숫자입니다.")
+    if not re.fullmatch(r"\d[0-9A-Z]{5}", code):
+        raise HTTPException(400, "종목 코드는 6자리입니다.")
     start, end, ms = _ranking_args(start, end, markets)
     first = max(kr_returns.FIRST_YEAR, start - shifts + 1)
     st = kr_returns.status(first, end, ms)
@@ -186,8 +205,8 @@ def kr_returns_company(
     end: int | None = Query(None),
 ) -> dict:
     """Buyback disclosures and yearly dividends of one company in the ranking."""
-    if not re.fullmatch(r"\d{6}", code):
-        raise HTTPException(400, "종목 코드는 6자리 숫자입니다.")
+    if not re.fullmatch(r"\d[0-9A-Z]{5}", code):
+        raise HTTPException(400, "종목 코드는 6자리입니다.")
     start, end, ms = _ranking_args(start, end, "kospi,kosdaq")
     return kr_returns.company_events(kr_returns.load(start, end, ms), code)
 

@@ -2474,3 +2474,56 @@ td.groups-issues button b {
 td.groups-issues button:hover {
   text-decoration: underline;
 }
+
+/* find companies: limits typed next to their unit, structure warnings as words */
+.screen-controls {
+  align-items: center;
+}
+.screen-controls .field:has(.screen-limit) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 8px;
+}
+.screen-controls .field:has(.screen-limit) .field-label {
+  display: inline;
+  margin: 0;
+  white-space: nowrap;
+}
+.screen-limit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+.screen-limit input {
+  width: 68px;
+  text-align: right;
+}
+.screen-tbl :is(th, td).screen-risk {
+  min-width: 200px;
+  text-align: left;
+  white-space: normal;
+}
+.tbl small.screen-sub {
+  display: block;
+  color: var(--text-3);
+}
+.screen-risk > span + span::before {
+  content: ', ';
+}
+@media (max-width: 767px) {
+  .screen-controls .field:has(.screen-limit) {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+    margin: 0;
+  }
+}
+@media (max-width: 767px) {
+  .topbar .nav {
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
