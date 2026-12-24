@@ -68,6 +68,8 @@ def test_search_and_health(monkeypatch):
         assert res and res[0]["symbol"] == "005930.KS"
         res = c.get("/api/search", params={"q": "애플"}).json()
         assert res and res[0]["symbol"] == "AAPL"
+        res = c.get("/api/search", params={"q": "하이닉스"}).json()
+        assert res and res[0]["symbol"] == "000660.KS"  # the home listing, not its ADR
 
 
 def test_dividends_endpoint_reports_actual_dps_and_profile(monkeypatch):

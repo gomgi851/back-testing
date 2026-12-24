@@ -260,7 +260,7 @@ class SymbolIndex:
             return []
         with self._lock:
             items, keys = self._items, self._search_keys
-        scored: list[tuple[int, float, int, SymbolInfo]] = []
+        scored: list[tuple[int, bool, float, int, SymbolInfo]] = []
         for info, (code, sym, name, alias) in zip(items, keys):
             if code == q or sym == q or alias == q:
                 score = 0
@@ -272,10 +272,12 @@ class SymbolIndex:
                 score = 3
             else:
                 continue
-            # Within a match class: larger market cap first, then shorter names.
-            scored.append((score, -info.cap, len(info.name), info))
-        scored.sort(key=lambda x: x[:3])
-        return [s[3] for s in scored[:limit]]
+            # Within a match class: the home listing before its ADR (their caps are in different
+            # currencies), then larger market cap, then shorter names.
+            adr = bool(info.alias) and info.alias.endswith(" ADR")
+            scored.append((score, adr, -info.cap, len(info.name), info))
+        scored.sort(key=lambda x: x[:4])
+        return [s[4] for s in scored[:limit]]
 
     def __len__(self) -> int:
         return len(self._items)

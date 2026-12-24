@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { fetchGroup, fetchGroups, fetchSplits, type GroupCompany, type GroupDetail, type GroupRow, type SplitCase } from '../api'
 import { splitOption } from '../charts'
 import EChart from '../components/EChart'
 import OwnershipChart from '../components/OwnershipChart'
-import { Panel, pfVar } from '../components/Panel'
+import { Panel } from '../components/Panel'
 import { moneyShort, pct } from '../format'
 import { navigate, sendToBacktest } from '../router'
 import type { ChartTheme } from '../theme'
@@ -15,6 +15,14 @@ const day = (d: string) => d.replaceAll('-', '.')
 const tone = (v: number | null | undefined) => (v == null || v === 0 ? '' : v > 0 ? 'up' : 'down')
 
 const groupFromUrl = () => new URLSearchParams(location.search).get('g') ?? ''
+
+type View = 'map' | 'compare' | 'splits' | 'issues'
+const VIEWS: [View, string][] = [
+  ['map', '지분 구조'],
+  ['compare', '그룹 비교'],
+  ['splits', '분할 사례'],
+  ['issues', '문제점과 제도'],
+]
 
 export default function GroupsPage({ active, t }: { active: boolean; t: ChartTheme }) {
   const [rows, setRows] = useState<GroupRow[]>([])
@@ -54,13 +62,11 @@ export default function GroupsPage({ active, t }: { active: boolean; t: ChartThe
     }
   }, [active, loading])
 
-  const detail = useRef<HTMLDivElement>(null)
+  const [view, setView] = useState<View>('map')
   const pick = (g: string) => {
     setId(g)
+    setView('map')
     history.replaceState(null, '', `/groups?g=${g}`)
-    // bring the group's panel up when it sits below the fold (phones, short windows)
-    const el = detail.current
-    if (el && el.getBoundingClientRect().top > window.innerHeight * 0.6) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   return (
@@ -70,13 +76,34 @@ export default function GroupsPage({ active, t }: { active: boolean; t: ChartThe
       </header>
 
       {error && <p className="run-error">{error}</p>}
-      <Overview rows={rows} loading={loading} id={id} onPick={pick} />
-      <div className="group-detail" ref={detail}>
-        <GroupPanel key={id} id={id} active={active} />
-      </div>
-      <Splits active={active} t={t} />
-      <Issues rows={rows} />
-      <Rules />
+      <nav className="tabs sub-tabs" role="tablist" aria-label="기업구조">
+        {VIEWS.map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {view === 'map' && (
+        <>
+          <div className="pills" role="group" aria-label="그룹 선택">
+            {rows.map((r) => (
+              <button key={r.id} type="button" className={r.id === id ? 'on' : ''} aria-pressed={r.id === id} onClick={() => pick(r.id)}>
+                {r.name}
+              </button>
+            ))}
+          </div>
+          <GroupPanel key={id} id={id} active={active} />
+        </>
+      )}
+      {view === 'compare' && <Overview rows={rows} loading={loading} id={id} onPick={pick} />}
+      {view === 'splits' && <Splits active={active} t={t} />}
+      {view === 'issues' && (
+        <>
+          <Issues rows={rows} />
+          <Rules />
+        </>
+      )}
     </div>
   )
 }
@@ -190,12 +217,12 @@ function GroupPanel({ id, active }: { id: string; active: boolean }) {
             })
           }
         >
-          균등 백테스트 →
+          균등 백테스트
         </button>
       }
       note="구조도의 %는 바로 위 주주의 지분이고, 선은 가장 큰 상장 주주(맨 위는 개인)만 이었어요. 선이 없는 회사는 비상장사나 외부 회사가 최대주주예요. 지분율은 최대주주·특수관계인 신고 기준(보통주)이에요. 리츠와 아주 작은 계열사도 뺐습니다. 상장 지분 가치는 보유 지분율 × 상대 회사 시가총액이며, 지주사의 자체 사업·비상장 자회사·빚·우선주는 넣지 않았어요. 보험사가 가진 지분에는 보험 계약자의 몫도 섞여 있습니다."
     >
-      <div className="div-kpis four" style={pfVar('var(--accent)')}>
+      <div className="div-kpis four">
         <Kpi label="상장사 시가총액 합" value={won(g.total_cap)} sub={`그중 ${share(g.double_counted)}는 계열사끼리 가진 몫`} />
         <Kpi label="지배 지분 (가중 평균)" value={p1(g.control)} sub="최대주주 + 특수관계인" />
         <Kpi
@@ -212,7 +239,6 @@ function GroupPanel({ id, active }: { id: string; active: boolean }) {
 
       <div className="own-head">
         <h4>지분 구조도</h4>
-        <span className="muted">회사를 누르면 얽힌 지분이 표시돼요</span>
       </div>
       <OwnershipChart g={g} selected={sel} onSelect={setSel} />
       {cur && <CompanyCard c={cur} />}
@@ -303,10 +329,10 @@ function CompanyCard({ c }: { c: GroupCompany }) {
         <strong>{c.name}</strong>
         <span className="muted">{won(c.cap)}</span>
         <button type="button" className="ghost-btn sm" onClick={() => navigate('/value', `?add=${c.symbol}`)}>
-          가치투자 점검 →
+          가치투자 점검
         </button>
         <button type="button" className="ghost-btn sm" onClick={() => navigate('/dividends', `?add=${c.symbol}`)}>
-          배당 조회 →
+          배당 조회
         </button>
       </div>
       <div className="own-card-cols">
@@ -492,7 +518,7 @@ function Issues({ rows }: { rows: GroupRow[] }) {
     },
     {
       title: '물적분할 뒤 상장',
-      fact: '위 분할 사례 표 참고',
+      fact: '분할 사례 탭에서 확인',
       text: '성장 사업을 보고 샀는데 그 사업이 자회사로 떨어져 나가 따로 상장하면, 기존 주주의 몫이 줄어듭니다.',
       check: '큰돈이 필요한 성장 사업이 회사 안에 있다면, 자금을 어떻게 마련할 계획인지 살펴보세요.',
     },
@@ -509,10 +535,10 @@ function Issues({ rows }: { rows: GroupRow[] }) {
       aside={
         <span className="link-row">
           <button type="button" className="ghost-btn sm" onClick={() => navigate('/ranking')}>
-            주주환원 랭킹 →
+            주주환원 랭킹
           </button>
           <button type="button" className="ghost-btn sm" onClick={() => navigate('/value')}>
-            가치투자 →
+            가치투자
           </button>
         </span>
       }

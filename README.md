@@ -242,11 +242,26 @@ frontend/src
   router.ts            페이지 경로 (/, /value, /groups, /dividends, /buyback, /ranking)
   pages/               ValuePage(가치투자), GroupsPage(기업구조), DividendsPage(배당 조회), BuybackPage(주주환원·자사주), RankingPage(주주환원 랭킹)
   components/          Builder(설정 패널), SymbolSearch(자동완성), StockPicker(조회 종목 목록), Results(결과 + 탭), Dividends(배당 탭·주주환원 패널), EChart
+  index.css            디자인 토큰과 스타일 (원칙은 파일 맨 위 주석)
   charts.ts            ECharts 옵션 (성장, 낙폭, 연도별, 배당)
   config.ts            입력 상태, 예시 프리셋, 요청 변환, URL/로컬 저장
 ```
 
 기술 스택: Python 3.11 · FastAPI · pandas · yfinance · SQLite / React 19 · TypeScript · Vite · ECharts
+
+## 디자인
+
+대표색은 고려청자의 옥빛인 **청자색**입니다. 빨강·파랑은 등락 표시에만 쓰므로 대표색과 겹치지 않습니다.
+
+| 역할 | 색 |
+|---|---|
+| 청자색 (대표색: 내 포트폴리오, 실행 버튼, 선택) | `#2ba583` · 글자 `#7ed5b8` · 선택 배경 `#1b3a31` |
+| 먹색 (배경·패널·글자, 청자색을 살짝 섞은 회색) | `#101615` · `#18201f` · `#242e2c` · `#869290` · `#b3bdbb` · `#f0f5f4` |
+| 등락 | 상승 `#f4606b` · 하락 `#5a9bff` |
+| 확인 필요 | `#e0a83f` |
+| 차트 | `#2ba583` `#dd6637` `#4a8be0` `#c08a26` `#c95c9e` `#7f9440` `#9384e2` `#e0605f` |
+
+차트 색은 이웃한 색끼리 적록 색각 이상에서도 구분되는지, 배경 대비가 3:1 이상인지 계산해서 골랐습니다. 값은 `frontend/src/index.css`와 `theme.ts`에 있습니다.
 
 ## API
 

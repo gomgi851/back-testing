@@ -239,7 +239,7 @@ function StockDividendPanel({ r, port, ccy, t }: { r: BacktestResult; port: Seri
           className="ghost-btn sm"
           onClick={() => navigate('/buyback', `?s=${r.assets.map((a) => a.symbol).join(',')}`)}
         >
-          주주환원 →
+          주주환원
         </button>
       }
       note={
@@ -437,7 +437,7 @@ export function ShareholderReturnPanel({
                           <td>{f.market_cap ? moneyShort(f.market_cap, ccy) : '–'}</td>
                           <td>{pct2(f.dividend_yield_cf)}</td>
                           <td className="em">{pct2(f.buyback_yield)}</td>
-                          <td className="em accent-text">{pct2(f.shareholder_yield)}</td>
+                          <td className="em">{pct2(f.shareholder_yield)}</td>
                           <td>{pct(f.total_payout_ratio)}</td>
                           <td>{pct(f.payout_ratio)}</td>
                           <td>{pct(f.buyback_share)}</td>
@@ -556,7 +556,7 @@ function DividendLedger({ r, port, ccy, t }: { r: BacktestResult; port: SeriesRe
             ))}
           </select>
           <button type="button" className="ghost-btn sm" onClick={exportCsv} disabled={!rows.length}>
-            CSV ↓
+            CSV
           </button>
         </div>
       }

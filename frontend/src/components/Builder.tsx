@@ -17,7 +17,7 @@ import {
   type PortfolioCfg,
   type SavedEntry,
 } from '../config'
-import { moneyKo } from '../format'
+import { moneyKo, REBALANCE_LABEL } from '../format'
 import SymbolSearch, { symbolTag } from './SymbolSearch'
 
 type Props = {
@@ -59,6 +59,14 @@ export default function Builder({ cfg, setCfg, colors, loading, error, onRun, on
   const sum = weightSum(pf)
   const sumOk = Math.abs(sum - 100) < 0.01
   const activePeriod = PERIODS.find((p) => (p.years ? cfg.start === yearsAgo(p.years) : cfg.start === ''))
+
+  const freq = { none: '', monthly: '매월', quarterly: '분기마다', annual: '매년' }[cfg.contributionFrequency]
+  const summary = {
+    period: `${cfg.start ? cfg.start.slice(0, 7).replace('-', '.') : '처음'}부터${cfg.end ? ` ${cfg.end.slice(0, 7).replace('-', '.')}까지` : ''}`,
+    money: `${moneyKo(parseNum(cfg.initial) || 0, cfg.baseCurrency)}${freq ? `, ${freq} ${moneyKo(parseNum(cfg.contribution) || 0, cfg.baseCurrency)}` : ''}`,
+    rules: `${REBALANCE_LABEL[cfg.rebalance]}, 배당 ${cfg.dividends === 'reinvest' ? '재투자' : '현금'}`,
+    benchmarks: BENCHMARK_OPTIONS.filter((x) => cfg.benchmarks.includes(x.symbol)).map((x) => x.name).join(', ') || '없음',
+  }
 
   return (
     <aside className="builder" aria-label="포트폴리오 설정">
@@ -136,7 +144,7 @@ export default function Builder({ cfg, setCfg, colors, loading, error, onRun, on
               </button>
             )}
             <button type="button" className="ghost-btn" onClick={save} disabled={!pf.assets.length}>
-              {justSaved ? '저장됨 ✓' : '저장'}
+              {justSaved ? '저장됨' : '저장'}
             </button>
             <select
               className="preset-select"
@@ -228,7 +236,6 @@ export default function Builder({ cfg, setCfg, colors, loading, error, onRun, on
                         <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
                       </svg>
                     </button>
-                    <span className="asset-bar" style={{ width: `${Math.min(100, w)}%` }} aria-hidden />
                   </li>
                 )
               })}
@@ -237,11 +244,8 @@ export default function Builder({ cfg, setCfg, colors, loading, error, onRun, on
 
           {pf.assets.length > 0 && (
             <div className={`sum-row ${sumOk ? 'ok' : 'bad'}`}>
-              <div className="sum-track" aria-hidden>
-                <span style={{ width: `${Math.min(100, sum)}%` }} />
-              </div>
               <span className="sum-text">
-                {sumOk ? '합계 100% ✓' : sum > 100 ? `${+(sum - 100).toFixed(2)}% 초과` : `${+(100 - sum).toFixed(2)}% 남음`}
+                {sumOk ? '합계 100%' : sum > 100 ? `${+(sum - 100).toFixed(2)}% 초과` : `${+(100 - sum).toFixed(2)}% 남음`}
               </span>
               {pf.assets.length > 1 && (
                 <button type="button" className="text-btn" onClick={() => setPf(equalWeights)}>
@@ -269,7 +273,7 @@ export default function Builder({ cfg, setCfg, colors, loading, error, onRun, on
         </section>
 
         {/* ---- settings ---- */}
-        <Group title="기간">
+        <Setting title="기간" value={summary.period}>
           <div className="chips" role="group" aria-label="기간 빠른 선택">
             {PERIODS.map((p) => (
               <button
@@ -287,9 +291,9 @@ export default function Builder({ cfg, setCfg, colors, loading, error, onRun, on
             <span aria-hidden>~</span>
             <input type="date" aria-label="종료일" value={cfg.end} onChange={(e) => set({ end: e.target.value })} />
           </div>
-        </Group>
+        </Setting>
 
-        <Group title="투자금">
+        <Setting title="투자금" value={summary.money}>
           <MoneyInput
             label="초기 투자금"
             value={cfg.initial}
@@ -315,9 +319,9 @@ export default function Builder({ cfg, setCfg, colors, loading, error, onRun, on
               onChange={(v) => set({ contribution: v })}
             />
           )}
-        </Group>
+        </Setting>
 
-        <Group title="운용 방식">
+        <Setting title="운용" value={summary.rules}>
           <Segmented
             label="리밸런싱"
             value={cfg.rebalance}
@@ -348,9 +352,9 @@ export default function Builder({ cfg, setCfg, colors, loading, error, onRun, on
               ['USD', '달러 $'],
             ]}
           />
-        </Group>
+        </Setting>
 
-        <Group title="벤치마크">
+        <Setting title="비교 지수" value={summary.benchmarks}>
           <div className="chips wrap">
             {BENCHMARK_OPTIONS.map((b) => {
               const on = cfg.benchmarks.includes(b.symbol)
@@ -381,7 +385,7 @@ export default function Builder({ cfg, setCfg, colors, loading, error, onRun, on
               )
             })}
           </div>
-        </Group>
+        </Setting>
       </div>
 
       <div className="builder-foot">
@@ -404,12 +408,16 @@ export default function Builder({ cfg, setCfg, colors, loading, error, onRun, on
   )
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+/** One line per setting showing its current value; opening one closes the others. */
+function Setting({ title, value, children }: { title: string; value: string; children: ReactNode }) {
   return (
-    <section className="group">
-      <h3>{title}</h3>
-      {children}
-    </section>
+    <details className="setting" name="backtest-setting">
+      <summary>
+        <span>{title}</span>
+        <span>{value}</span>
+      </summary>
+      <div className="setting-body">{children}</div>
+    </details>
   )
 }
 

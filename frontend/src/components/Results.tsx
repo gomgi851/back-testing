@@ -1,23 +1,22 @@
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import type { BacktestResult, SeriesResult } from '../api'
 import { annualOption, drawdownOption, growthOption, seriesColor } from '../charts'
-import { days, moneyKo, num, pct, REBALANCE_LABEL, type Currency } from '../format'
+import { days, moneyKo, num, pct, type Currency } from '../format'
 import type { ChartTheme } from '../theme'
 import EChart from './EChart'
 import DividendTab from './Dividends'
-import { Panel, Seg, pfVar } from './Panel'
+import { Panel, Seg } from './Panel'
 
 type Props = { result: BacktestResult; theme: ChartTheme; onShare: () => void; shared: boolean }
 
 type Tab = 'perf' | 'returns' | 'risk' | 'dividends' | 'assets'
 const TABS: [Tab, string][] = [
-  ['perf', '성과'],
+  ['perf', '지표'],
   ['returns', '수익률'],
   ['risk', '위험'],
   ['dividends', '배당'],
-  ['assets', '종목 구성'],
+  ['assets', '종목'],
 ]
-
 
 export default function Results({ result: r, theme: t, onShare, shared }: Props) {
   const ccy = r.meta.base_currency as Currency
@@ -30,26 +29,6 @@ export default function Results({ result: r, theme: t, onShare, shared }: Props)
 
   return (
     <div className="results">
-      <header className="res-head">
-        <div className="res-title-wrap">
-          <h2 className="res-title">
-            백테스트 결과
-          </h2>
-          <p className="res-meta">
-            {r.meta.start.replaceAll('-', '.')} – {r.meta.end.replaceAll('-', '.')} <i>·</i> {num(m0.years, 1)}년 <i>·</i> 배당{' '}
-            {r.meta.dividends === 'reinvest' ? '재투자' : '현금'} <i>·</i> {REBALANCE_LABEL[r.meta.rebalance]}
-          </p>
-        </div>
-        <div className="res-actions">
-          <button type="button" className="ghost-btn" onClick={onShare}>
-            {shared ? '복사됨 ✓' : '링크 복사'}
-          </button>
-          <button type="button" className="ghost-btn" onClick={() => downloadCsv(r)}>
-            CSV ↓
-          </button>
-        </div>
-      </header>
-
       {r.meta.warnings.length > 0 && (
         <details className="warn-box">
           <summary>⚠ 데이터 확인 필요 {r.meta.warnings.length}건</summary>
@@ -61,16 +40,7 @@ export default function Results({ result: r, theme: t, onShare, shared }: Props)
         </details>
       )}
 
-      <KpiStrip s={focus} ccy={ccy} t={t} hasContrib={hasContrib} />
-
-      <Leaderboard
-        series={r.series}
-        values={r.timeseries.values}
-        ccy={ccy}
-        t={t}
-        focusKey={focus.key}
-        onFocus={setFocusKey}
-      />
+      <Hero r={r} focus={focus} onFocus={setFocusKey} ccy={ccy} t={t} hasContrib={hasContrib} onShare={onShare} shared={shared} />
 
       <nav className="tabs" role="tablist" aria-label="결과 상세">
         {TABS.map(([k, label]) => (
@@ -100,39 +70,118 @@ export default function Results({ result: r, theme: t, onShare, shared }: Props)
 
 // --------------------------------------------------------------------------- //
 
-function KpiStrip({ s, ccy, t, hasContrib }: { s: SeriesResult; ccy: Currency; t: ChartTheme; hasContrib: boolean }) {
-  const m = s.metrics
+const RANGES = [1, 3, 5, 10]
+
+/** The answer first: what it became, how it got there, and how the alternatives did. */
+function Hero({
+  r,
+  focus,
+  onFocus,
+  ccy,
+  t,
+  hasContrib,
+  onShare,
+  shared,
+}: {
+  r: BacktestResult
+  focus: SeriesResult
+  onFocus: (k: string) => void
+  ccy: Currency
+  t: ChartTheme
+  hasContrib: boolean
+  onShare: () => void
+  shared: boolean
+}) {
+  const [scale, setScale] = useState<'linear' | 'log'>('linear')
+  const [range, setRange] = useState('0')
+  const m = focus.metrics
+  const ranges = RANGES.filter((y) => y < m.years)
+  const years = ranges.includes(Number(range)) ? Number(range) : 0
+  const growth = useMemo(() => growthOption(r, t, scale === 'log', years), [r, t, scale, years])
   const gain = m.final_value - m.total_contributed
-  const cells: [string, ReactNode, string?][] = [
-    ['연평균 CAGR', pct(m.cagr), (m.cagr ?? 0) >= 0 ? 'up' : 'down'],
-    hasContrib ? ['IRR', pct(m.irr)] : ['누적 수익률', pct(m.total_return, true), m.total_return >= 0 ? 'up' : 'down'],
-    ['최대 낙폭', pct(m.max_drawdown), 'down'],
+  const stats: [string, string][] = [
+    ['연평균 수익률', pct(m.cagr)],
+    ...(hasContrib ? ([['금액가중 수익률', pct(m.irr)]] as [string, string][]) : []),
+    ['최대 낙폭', pct(m.max_drawdown)],
     ['변동성', pct(m.volatility)],
-    ['샤프', num(m.sharpe)],
-    ['소르티노', num(m.sortino)],
+    ['샤프 지수', num(m.sharpe)],
+    ['소르티노 지수', num(m.sortino)],
   ]
   return (
-    <section className="kpi" style={pfVar(seriesColor(s, t))} aria-label={`${s.name} 핵심 지표`}>
-      <div className="kpi-main">
-        <div className="kpi-name">
-          <span className="pf-dot" aria-hidden />
-          {s.name}
-          {s.kind === 'benchmark' && <span className="tag dim">벤치마크</span>}
+    <section aria-label="백테스트 결과">
+      <div className="hero-top">
+        <div>
+          <h1 className="hero-name">{focus.name}</h1>
+          <div className="hero-value">{moneyKo(m.final_value, ccy)}</div>
+          <p className="hero-gain">
+            <b className={gain >= 0 ? 'up' : 'down'}>
+              {gain >= 0 ? '+' : ''}
+              {moneyKo(gain, ccy)}
+              {!hasContrib && ` (${pct(m.total_return, true)})`}
+            </b>
+            <span>
+              {r.meta.start.replaceAll('-', '.')} – {r.meta.end.replaceAll('-', '.')}
+            </span>
+          </p>
         </div>
-        <div className="kpi-value mono">{moneyKo(m.final_value, ccy)}</div>
-        <div className="kpi-sub mono">
-          {moneyKo(m.total_contributed, ccy)} 투자 →{' '}
-          <b className={gain >= 0 ? 'up' : 'down'}>
-            {gain >= 0 ? '+' : ''}
-            {moneyKo(gain, ccy)}
-          </b>
+        <div className="res-actions">
+          <button type="button" className="ghost-btn" onClick={onShare}>
+            {shared ? '복사됨' : '링크 복사'}
+          </button>
+          <button type="button" className="ghost-btn" onClick={() => downloadCsv(r)}>
+            CSV
+          </button>
         </div>
       </div>
-      <dl className="kpi-cells">
-        {cells.map(([label, value, tone]) => (
+
+      <div className="hero-chart">
+        <EChart option={growth} height={340} ariaLabel="평가금액 추이 차트" />
+      </div>
+      <div className="hero-ctl">
+        <Seg
+          label="차트 기간"
+          value={String(years)}
+          onChange={setRange}
+          options={[...ranges.map((y) => [String(y), `${y}년`] as [string, string]), ['0', '전체']]}
+        />
+        <Seg
+          label="세로축"
+          value={scale}
+          onChange={setScale}
+          options={[
+            ['linear', '일반'],
+            ['log', '로그'],
+          ]}
+        />
+      </div>
+
+      <div className="versus" role="group" aria-label="비교">
+        {r.series.map((s) => (
+          <button key={s.key} type="button" aria-pressed={s.key === focus.key} title={s.note || undefined} onClick={() => onFocus(s.key)}>
+            <span className="v-name">
+              <span className="line-key" style={{ borderColor: seriesColor(s, t) }} aria-hidden />
+              {s.name}
+            </span>
+            <span className="v-value">{moneyKo(s.metrics.final_value, ccy)}</span>
+            <span className="v-rate">연 {pct(s.metrics.cagr)}</span>
+          </button>
+        ))}
+        {hasContrib && (
+          <div>
+            <span className="v-name">
+              <span className="line-key dotted" aria-hidden />
+              투입 원금
+            </span>
+            <span className="v-value">{moneyKo(m.total_contributed, ccy)}</span>
+          </div>
+        )}
+      </div>
+
+      <dl className="stats">
+        {stats.map(([label, value]) => (
           <div key={label}>
             <dt>{label}</dt>
-            <dd className={`mono ${tone ?? ''}`}>{value}</dd>
+            <dd>{value}</dd>
           </div>
         ))}
       </dl>
@@ -140,141 +189,22 @@ function KpiStrip({ s, ccy, t, hasContrib }: { s: SeriesResult; ccy: Currency; t
   )
 }
 
-function Sparkline({ values, color }: { values: number[]; color: string }) {
-  const W = 120
-  const H = 30
-  const n = values.length
-  const step = Math.max(1, Math.floor(n / W))
-  const pts: number[] = []
-  for (let i = 0; i < n; i += step) pts.push(values[i])
-  pts.push(values[n - 1])
-  const lo = Math.min(...pts)
-  const hi = Math.max(...pts)
-  const y = (v: number) => H - 2 - ((v - lo) / (hi - lo || 1)) * (H - 4)
-  const d = pts.map((v, i) => `${i ? 'L' : 'M'}${((i / (pts.length - 1)) * W).toFixed(1)},${y(v).toFixed(1)}`).join('')
-  return (
-    <svg className="spark" viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden>
-      <path d={`${d}L${W},${H}L0,${H}Z`} fill={color} opacity="0.12" />
-      <path d={d} fill="none" stroke={color} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-    </svg>
-  )
-}
-
-function Leaderboard({
-  series,
-  values,
-  ccy,
-  t,
-  focusKey,
-  onFocus,
-}: {
-  series: SeriesResult[]
-  values: Record<string, number[]>
-  ccy: Currency
-  t: ChartTheme
-  focusKey: string
-  onFocus: (k: string) => void
-}) {
-  const maxCagr = Math.max(...series.map((s) => Math.abs(s.metrics.cagr ?? 0)), 1e-9)
-  const maxDd = Math.max(...series.map((s) => Math.abs(s.metrics.max_drawdown)), 1e-9)
-  return (
-    <section className="board" aria-label="포트폴리오 비교">
-      <div className="table-wrap">
-        <table className="tbl board-tbl">
-          <thead>
-            <tr>
-              <th scope="col">이름</th>
-              <th scope="col" className="hide-sm">추이</th>
-              <th scope="col">최종 금액</th>
-              <th scope="col">CAGR</th>
-              <th scope="col">MDD</th>
-              <th scope="col" className="hide-sm">샤프</th>
-            </tr>
-          </thead>
-          <tbody>
-            {series.map((s) => {
-              const color = seriesColor(s, t)
-              const m = s.metrics
-              return (
-                <tr
-                  key={s.key}
-                  className={`${s.key === focusKey ? 'focus' : ''} ${s.kind}`}
-                  onClick={() => onFocus(s.key)}
-                  style={pfVar(color)}
-                  tabIndex={0}
-                  onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onFocus(s.key)}
-                  aria-label={`${s.name} 자세히 보기`}
-                >
-                  <th scope="row" className="name-cell">
-                    <span className={`line-key ${s.kind === 'benchmark' ? 'dashed' : ''}`} style={{ borderColor: color }} aria-hidden />
-                    <span>
-                      {s.name}
-                      {s.note && <small>{s.note}</small>}
-                    </span>
-                  </th>
-                  <td className="hide-sm">
-                    <Sparkline values={values[s.key]} color={color} />
-                  </td>
-                  <td className="mono">{moneyKo(m.final_value, ccy)}</td>
-                  <td className="mono bar-td">
-                    <span className={(m.cagr ?? 0) >= 0 ? 'up' : 'down'}>{pct(m.cagr)}</span>
-                    <span className="mini-bar" aria-hidden>
-                      <span style={{ width: `${(Math.abs(m.cagr ?? 0) / maxCagr) * 100}%`, background: color }} />
-                    </span>
-                  </td>
-                  <td className="mono bar-td">
-                    <span>{pct(m.max_drawdown)}</span>
-                    <span className="mini-bar neg" aria-hidden>
-                      <span style={{ width: `${(Math.abs(m.max_drawdown) / maxDd) * 100}%` }} />
-                    </span>
-                  </td>
-                  <td className="mono hide-sm">{num(m.sharpe)}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  )
-}
-
 // ---- tabs ------------------------------------------------------------------ //
 
 function PerfTab({ r, t, hasContrib }: { r: BacktestResult; t: ChartTheme; hasContrib: boolean }) {
-  const [scale, setScale] = useState<'linear' | 'log'>('linear')
-  const growth = useMemo(() => growthOption(r, t, scale === 'log'), [r, t, scale])
   return (
-    <>
-      <Panel
-        title="자산 성장"
-        aside={
-          <Seg
-            label="세로축"
-            value={scale}
-            onChange={setScale}
-            options={[
-              ['linear', '일반'],
-              ['log', '로그'],
-            ]}
-          />
-        }
-      >
-        <EChart option={growth} height={400} ariaLabel="평가금액 추이 차트" />
-      </Panel>
-      <Panel
-        title="성과 지표"
-        note={
-          <>
-            CAGR·변동성·샤프는 시간가중수익률(TWR) 기준이라 적립금 유입의 영향을 받지 않아요.
-            {hasContrib && ' IRR은 적립 시점을 반영한 금액가중수익률이에요.'} 변동성·샤프·소르티노는 월간 수익률 기준이고
-            무위험수익률은 0%로 가정했어요.
-          </>
-        }
-      >
-        <SummaryTable series={r.series} t={t} hasContrib={hasContrib} />
-      </Panel>
-    </>
+    <Panel
+      title="성과 지표"
+      note={
+        <>
+          CAGR·변동성·샤프는 시간가중수익률(TWR) 기준이라 적립금 유입의 영향을 받지 않아요.
+          {hasContrib && ' IRR은 적립 시점을 반영한 금액가중수익률이에요.'} 변동성·샤프·소르티노는 월간 수익률 기준이고
+          무위험수익률은 0%로 가정했어요.
+        </>
+      }
+    >
+      <SummaryTable series={r.series} t={t} hasContrib={hasContrib} />
+    </Panel>
   )
 }
 
@@ -402,7 +332,7 @@ function NameCell({ s, t }: { s: SeriesResult; t: ChartTheme }) {
   return (
     <th scope="row" className="name-cell">
       <span
-        className={`line-key ${s.kind === 'benchmark' ? 'dashed' : ''}`}
+        className="line-key"
         style={{ borderColor: seriesColor(s, t) }}
         aria-hidden
       />

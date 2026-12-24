@@ -231,7 +231,7 @@ function RiskSignals({ risk }: { risk: KrRisk }) {
         <span className="muted">{warns ? `주의 ${warns}개` : '눈에 띄는 위험 신호 없음'}</span>
         {risk.group && (
           <button type="button" className="ghost-btn sm" onClick={() => navigate('/groups', `?g=${risk.group}`)}>
-            {risk.group_name} 그룹 구조 보기 →
+            {risk.group_name} 그룹 구조 보기
           </button>
         )}
       </div>

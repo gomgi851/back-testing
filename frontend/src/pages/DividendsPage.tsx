@@ -145,7 +145,7 @@ export default function DividendsPage({ active, t }: { active: boolean; t: Chart
                             <span className="freq">{p.frequency}</span>
                           </td>
                           <td>{fmtLocal(p.ttm_dps, c, true)}</td>
-                          <td className="em accent-text">
+                          <td className="em">
                             {pct2(p.current_yield)}
                             {recentFlagged(x) && (
                               <small className="flag-warn" title="최근 12개월에 평소보다 큰 지급(특별배당 또는 데이터 오류)이 있어 수익률이 부풀려졌을 수 있어요.">

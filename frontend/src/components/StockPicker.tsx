@@ -100,7 +100,7 @@ export default function StockPicker({
             <li>
               <button
                 type="button"
-                className="ghost-btn sm accent"
+                className="ghost-btn sm"
                 onClick={() =>
                   sendToBacktest({
                     name: backtestName,
@@ -108,7 +108,7 @@ export default function StockPicker({
                   })
                 }
               >
-                균등 백테스트 →
+                균등 백테스트
               </button>
             </li>
           )}

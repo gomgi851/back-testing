@@ -251,7 +251,7 @@ export default function RankingPage({ active, t }: { active: boolean; t: ChartTh
                   </select>
                   <button
                     type="button"
-                    className="ghost-btn sm accent"
+                    className="ghost-btn sm"
                     disabled={!rows.length}
                     onClick={() =>
                       sendToBacktest({
@@ -261,7 +261,7 @@ export default function RankingPage({ active, t }: { active: boolean; t: ChartTh
                       })
                     }
                   >
-                    균등 백테스트 →
+                    균등 백테스트
                   </button>
                 </span>
               </span>
@@ -325,7 +325,7 @@ export default function RankingPage({ active, t }: { active: boolean; t: ChartTh
                             </small>
                           </span>
                         </th>
-                        <td className="em accent-text">{(c.score * 100).toFixed(1)}</td>
+                        <td className="em">{(c.score * 100).toFixed(1)}</td>
                         <td>{pct2(c.avg_tsy)}</td>
                         <td className="em">{moneyShort(c.total, 'KRW')}</td>
                         <td>{c.buyback ? moneyShort(c.buyback, 'KRW') : '–'}</td>
@@ -486,17 +486,17 @@ function CompanyDetail({
         </div>
         <div className="rank-links">
           <button type="button" className="ghost-btn" onClick={() => navigate('/dividends', `?add=${c.symbol}`)}>
-            배당 조회 →
+            배당 조회
           </button>
           <button type="button" className="ghost-btn" onClick={() => navigate('/buyback', `?add=${c.symbol}`)}>
-            주주환원·자사주 →
+            주주환원·자사주
           </button>
           <button
             type="button"
             className="ghost-btn"
             onClick={() => sendToBacktest({ name: c.name, assets: [toAsset(c)], start: `${start}-01-01` })}
           >
-            {start}년부터 백테스트 →
+            {start}년부터 백테스트
           </button>
         </div>
       </div>

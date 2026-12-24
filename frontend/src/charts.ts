@@ -3,7 +3,7 @@ import type { EChartsOption } from './components/EChart'
 import { money, moneyShort, pct, pct2, type Currency } from './format'
 import type { ChartTheme } from './theme'
 
-const BENCH_SLOT: Record<string, number> = { '^KS11': 3, '^GSPC': 4, '^SP500TR': 5, '^KQ11': 6, '^IXIC': 7 }
+const BENCH_SLOT: Record<string, number> = { '^KS11': 3, '^GSPC': 6, '^SP500TR': 4, '^KQ11': 5, '^IXIC': 7 }
 
 /** Color follows the entity: portfolio N -> slot N, each benchmark -> its own fixed slot. */
 export function seriesColor(s: SeriesResult, t: ChartTheme): string {
@@ -24,10 +24,25 @@ function xAxis(t: ChartTheme, data: string[], boundaryGap = false) {
     type: 'category',
     data,
     boundaryGap,
-    axisLine: { lineStyle: { color: t.axis } },
+    axisLine: { show: false },
     axisTick: { show: false },
-    axisLabel: { color: t.textMuted, fontSize: 11, fontFamily: t.mono, hideOverlap: true },
+    axisLabel: { color: t.textMuted, fontSize: 12, fontFamily: t.mono, hideOverlap: true },
     splitLine: { show: false },
+  }
+}
+
+/** Daily dates labelled by year, or by month when the window is short. */
+function timeAxis(t: ChartTheme, dates: string[], start = 0) {
+  const months = dates.length - start < 800
+  const unit = (d: string) => d.slice(0, months ? 7 : 4)
+  const base = xAxis(t, dates)
+  return {
+    ...base,
+    axisLabel: {
+      ...base.axisLabel,
+      interval: (i: number, d: string) => i > 0 && unit(d) !== unit(dates[i - 1]),
+      formatter: (d: string) => (months ? `${d.slice(2, 4)}.${d.slice(5, 7)}` : d.slice(0, 4)),
+    },
   }
 }
 
@@ -37,8 +52,8 @@ function yAxis(t: ChartTheme, formatter: (v: number) => string, extra: object = 
     position: 'right',
     axisLine: { show: false },
     axisTick: { show: false },
-    axisLabel: { color: t.textMuted, fontSize: 11, fontFamily: t.mono, formatter },
-    splitLine: { lineStyle: { color: t.grid, type: [3, 3] } },
+    axisLabel: { color: t.textMuted, fontSize: 12, fontFamily: t.mono, formatter },
+    splitLine: { lineStyle: { color: t.grid } },
     ...extra,
   }
 }
@@ -48,10 +63,10 @@ function legend(t: ChartTheme) {
     top: 0,
     left: 0,
     icon: 'rect',
-    itemWidth: 10,
-    itemHeight: 2,
+    itemWidth: 12,
+    itemHeight: 3,
     itemGap: 16,
-    textStyle: { color: t.textMuted, fontSize: 11, fontFamily: t.mono },
+    textStyle: { color: t.textMuted, fontSize: 13, fontFamily: t.mono },
   }
 }
 
@@ -59,7 +74,7 @@ function tooltip(t: ChartTheme, axisPointer: object) {
   return {
     trigger: 'axis',
     axisPointer,
-    backgroundColor: '#242a33',
+    backgroundColor: '#242e2c',
     borderWidth: 0,
     padding: [10, 12],
     textStyle: { color: t.text, fontSize: 12, fontFamily: t.mono },
@@ -84,22 +99,26 @@ function tipRows(params: TipParam[], fmt: (v: number) => string, title: string) 
     .map(
       (p) =>
         `<div style="display:flex;justify-content:space-between;gap:18px;align-items:center;line-height:1.7">` +
-        `<span style="color:#aab0b9"><span style="display:inline-block;width:8px;height:2px;background:${p.color};margin-right:7px;vertical-align:middle"></span>${escapeHtml(p.seriesName)}</span>` +
+        `<span style="color:#b3bdbb"><span style="display:inline-block;width:8px;height:2px;background:${p.color};margin-right:7px;vertical-align:middle"></span>${escapeHtml(p.seriesName)}</span>` +
         `<b style="font-weight:600">${fmt(p.v)}</b></div>`,
     )
     .join('')
-  return `<div style="color:#8b939f;margin-bottom:4px">${title}</div>${rows}`
+  return `<div style="color:#869290;margin-bottom:4px">${title}</div>${rows}`
 }
 
 function escapeHtml(s: string) {
   return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 }
 
-export function growthOption(r: BacktestResult, t: ChartTheme, log: boolean): EChartsOption {
+/** ``years`` limits the view to the last N years (0 = everything). The page draws the legend. */
+export function growthOption(r: BacktestResult, t: ChartTheme, log: boolean, years = 0): EChartsOption {
   const ccy = r.meta.base_currency as Currency
   const c = r.timeseries.contributed
   const hasContrib = c[c.length - 1] > c[0]
-  const directLabels = r.series.length <= 4
+  const dates = r.timeseries.dates
+  const last = dates[dates.length - 1]
+  const from = years ? `${Number(last.slice(0, 4)) - years}${last.slice(4)}` : ''
+  const start = Math.max(0, dates.findIndex((d) => d >= from))
   const series: object[] = r.series.map((s) => {
     const color = seriesColor(s, t)
     return {
@@ -110,7 +129,7 @@ export function growthOption(r: BacktestResult, t: ChartTheme, log: boolean): EC
       symbolSize: 8,
       sampling: 'lttb',
       z: s.kind === 'portfolio' ? 3 : 2,
-      lineStyle: { width: s.kind === 'portfolio' ? 2 : 1.5, type: s.kind === 'benchmark' ? [5, 4] : 'solid' },
+      lineStyle: { width: s.kind === 'portfolio' ? 2.5 : 1.5 },
       itemStyle: { color },
       areaStyle:
         s.key === 'p1'
@@ -122,17 +141,13 @@ export function growthOption(r: BacktestResult, t: ChartTheme, log: boolean): EC
                 x2: 0,
                 y2: 1,
                 colorStops: [
-                  { offset: 0, color: color + '33' },
+                  { offset: 0, color: color + '2e' },
                   { offset: 1, color: color + '00' },
                 ],
               },
             }
           : undefined,
       emphasis: { focus: 'series' },
-      endLabel: directLabels
-        ? { show: true, formatter: '{a}', color, fontSize: 11, fontFamily: t.mono, distance: 6 }
-        : undefined,
-      labelLayout: { moveOverlap: 'shiftY' },
     }
   })
   if (hasContrib) {
@@ -148,31 +163,15 @@ export function growthOption(r: BacktestResult, t: ChartTheme, log: boolean): EC
   }
   return {
     ...base(t),
-    // end labels need room on the right of the plot
-    grid: { left: 58, right: directLabels ? 120 : 16, top: 36, bottom: 64 },
-    legend: legend(t),
+    grid: { left: 2, right: 56, top: 12, bottom: 28 },
     tooltip: {
       ...tooltip(t, crosshair(t)),
       formatter: (ps: TipParam[]) => tipRows(ps, (v) => money(v, ccy), ps[0]?.axisValueLabel ?? ''),
     },
-    xAxis: xAxis(t, r.timeseries.dates),
-    yAxis: yAxis(t, (v) => moneyShort(v, ccy), { type: log ? 'log' : 'value', scale: true, position: 'left' }),
-    dataZoom: [
-      { type: 'inside', throttle: 50 },
-      {
-        type: 'slider',
-        height: 20,
-        bottom: 10,
-        borderColor: 'transparent',
-        backgroundColor: 'transparent',
-        fillerColor: 'rgba(255,255,255,0.05)',
-        handleStyle: { color: t.neutral, borderColor: t.neutral },
-        moveHandleStyle: { color: t.axis },
-        textStyle: { color: t.textMuted, fontFamily: t.mono, fontSize: 11 },
-        dataBackground: { lineStyle: { color: t.axis }, areaStyle: { color: '#161a1f' } },
-        selectedDataBackground: { lineStyle: { color: t.neutral }, areaStyle: { color: 'rgba(255,255,255,0.06)' } },
-      },
-    ],
+    xAxis: timeAxis(t, dates, start),
+    yAxis: yAxis(t, (v) => moneyShort(v, ccy), { type: log ? 'log' : 'value', scale: true }),
+    // not user-zoomable: it would swallow page scrolling. The range buttons set the window.
+    dataZoom: [{ type: 'inside', disabled: true, startValue: start, endValue: dates.length - 1 }],
     series,
   }
 }
@@ -186,7 +185,7 @@ export function drawdownOption(r: BacktestResult, t: ChartTheme): EChartsOption 
       ...tooltip(t, crosshair(t)),
       formatter: (ps: TipParam[]) => tipRows(ps, (v) => pct(v), ps[0]?.axisValueLabel ?? ''),
     },
-    xAxis: xAxis(t, r.timeseries.dates),
+    xAxis: timeAxis(t, r.timeseries.dates),
     yAxis: yAxis(t, (v) => `${Math.round(v * 100)}%`, { max: 0 }),
     series: r.series.map((s) => ({
       name: s.name,
@@ -272,7 +271,7 @@ export function dpsOption(p: DividendProfile, ccy: Currency, color: string, t: C
         return (
           `<div style="color:${t.textMuted};margin-bottom:4px">${y}년</div>` +
           `<div>주당 배당금 <b>${fmt(p.annual_dps[y] ?? 0)}</b></div>` +
-          (yld != null ? `<div style="color:#aab0b9">연말 주가 대비 <b style="color:${t.text}">${pct2(yld)}</b></div>` : '')
+          (yld != null ? `<div style="color:#b3bdbb">연말 주가 대비 <b style="color:${t.text}">${pct2(yld)}</b></div>` : '')
         )
       },
     },
@@ -587,7 +586,7 @@ export function splitOption(c: SplitCase, t: ChartTheme): EChartsOption {
       ...tooltip(t, crosshair(t)),
       formatter: (ps: TipParam[]) => tipRows(ps, (v) => v.toFixed(1), String(ps[0]?.axisValue ?? '')),
     },
-    xAxis: xAxis(t, c.chart.dates),
+    xAxis: timeAxis(t, c.chart.dates),
     yAxis: yAxis(t, (v) => String(Math.round(v)), { scale: true }),
     series: [
       line(c.kind === 'spinoff' ? '받은 주식까지 합친 가치' : `${c.parent_name} 주가`, c.chart.holder, t.series[0], true),

@@ -41,7 +41,7 @@ export default function App() {
   const abortRef = useRef<AbortController | null>(null)
   const mainRef = useRef<HTMLElement>(null)
 
-  const run = async (c: Config = cfg) => {
+  const run = async (c: Config = cfg, scroll = true) => {
     const built = toRequest(c)
     if ('error' in built) {
       setError(built.error)
@@ -56,10 +56,11 @@ export default function App() {
     try {
       const res = await runBacktest(built.req, ctl.signal)
       setResult(res)
+      if (!scroll) return
       if (window.matchMedia('(max-width: 1023px)').matches) {
         requestAnimationFrame(() => mainRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
       } else {
-        mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' })
+        window.scrollTo({ top: 0, behavior: 'smooth' })
       }
     } catch (e) {
       if ((e as Error).name !== 'AbortError') setError((e as Error).message || '백테스트에 실패했어요.')
@@ -69,7 +70,7 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (!initial.fresh) run(initial.cfg)
+    if (!initial.fresh) run(initial.cfg, false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -118,10 +119,7 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <a className="brand" href="/" aria-label="처음으로">
-          <span className="brand-mark" aria-hidden>
-            ▌
-          </span>
-          BACKTEST<span className="brand-dim">/KR·US</span>
+          BACKTEST
         </a>
         <nav className="nav" aria-label="메뉴">
           {PAGES.map((p) => (
@@ -143,7 +141,6 @@ export default function App() {
         </nav>
         {loading && (
           <span className="status busy" role="status">
-            <span className="status-dot" aria-hidden />
             계산 중…
           </span>
         )}
@@ -227,17 +224,14 @@ function Welcome({ onPreset }: { onPreset: (k: string) => void }) {
       <h1>
         과거에 이 포트폴리오에 투자했다면,
         <br />
-        <span className="accent">지금 얼마가 됐을까?</span>
+        지금 얼마가 됐을까?
       </h1>
 
       <section className="preset-list" aria-label="예시 포트폴리오">
-        <div className="section-label mono">예시 포트폴리오</div>
-        {PRESETS.map((p, i) => (
+        {PRESETS.map((p) => (
           <button key={p.key} type="button" className="preset-row" onClick={() => onPreset(p.key)}>
-            <span className="preset-no mono">{String(i + 1).padStart(2, '0')}</span>
             <span className="preset-title">{p.title}</span>
             <span className="preset-desc">{p.desc}</span>
-            <span className="preset-run mono">→</span>
           </button>
         ))}
       </section>
@@ -251,7 +245,7 @@ function Skeleton() {
       <div className="sk sk-title" />
       <div className="sk sk-kpi" />
       <div className="sk sk-board" />
-      <p className="muted mono center">주가를 불러오는 중…</p>
+      <p className="muted center">주가를 불러오는 중…</p>
     </div>
   )
 }
