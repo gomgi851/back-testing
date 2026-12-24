@@ -2558,3 +2558,57 @@ td.groups-issues button:hover {
   font-weight: inherit;
   text-align: left;
 }
+/* value-up plans: target against results on one scale */
+.plan-strip {
+  display: block;
+  margin-left: auto;
+}
+.plan-strip .axis {
+  stroke: var(--line);
+}
+.plan-strip .aim {
+  fill: var(--brand-500);
+}
+.plan-strip circle {
+  fill: var(--text-2);
+}
+.plan-tbl .plan-scale {
+  width: 224px;
+}
+.plan-tbl th.plan-scale > span:first-child {
+  margin-right: 158px;
+}
+.plan-tbl .plan-words {
+  max-width: 560px;
+  text-align: left;
+  white-space: normal;
+}
+.plan-tbl.words thead th:nth-child(2) {
+  text-align: left;
+}
+.plan-text {
+  display: grid;
+  gap: 24px;
+  max-width: 84ch;
+  margin-top: 16px;
+  color: var(--text-2);
+  text-align: left;
+  white-space: normal;
+}
+.plan-text p {
+  white-space: pre-line;
+}
+.plan-text dl,
+.plan-text ul {
+  display: grid;
+  gap: 12px;
+}
+.plan-text dt {
+  color: var(--text);
+  font-weight: 700;
+}
+.plan-text dt small {
+  margin-left: 8px;
+  color: var(--text-3);
+  font-weight: 400;
+}

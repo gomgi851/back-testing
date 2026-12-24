@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   fetchKrCancelOne,
+  fetchKrValueupOne,
+  type KrValueupOne,
   fetchKrCompany,
   fetchKrRisk,
   fetchKrScreen,
@@ -23,6 +25,7 @@ import { moneyShort, pct, pct2 } from '../format'
 import { navigate, onNavigate, sendToBacktest } from '../router'
 import type { ChartTheme } from '../theme'
 import { Decisions } from './CancelPage'
+import { PlanText, kindUrl, targetText } from './ValueupPage'
 import './stock.css'
 
 const STORE = 'backtest.stock.v1'
@@ -79,6 +82,8 @@ function usePart<T>(key: string | null, load: (signal: AbortSignal) => Promise<T
 
 const again = (r: KrScreen) => (r.status === 'loading' ? (screenStuck(r) ? 15_000 : 2000) : r.refreshing ? 15_000 : null)
 const cancelAgain = (r: KrCancelOne) => (r.status === 'loading' ? 15_000 : r.company?.pending ? (r.refreshing ? 60_000 : 300_000) : null)
+const planAgain = (r: KrValueupOne) =>
+  r.status === 'loading' ? 15_000 : r.covered && (!r.complete || r.company?.pending || (r.company?.cancel && !r.company.cancel.after)) ? (r.refreshing ? 60_000 : 300_000) : null
 const filingsAgain = (r: KrFilings) => (r.status === 'loading' ? (r.error ? 15_000 : 3000) : null)
 
 export default function StockPage({ active, t }: { active: boolean; t: ChartTheme }) {
@@ -115,6 +120,8 @@ export default function StockPage({ active, t }: { active: boolean; t: ChartThem
   const events = usePart(active && code ? symbol : null, (s) => fetchKrCompany(code!, end - YEARS + 1, end, s), filingsAgain)
 
   const cancel = usePart(active && code ? symbol : null, (s) => fetchKrCancelOne(code!, s), cancelAgain)
+
+  const plan = usePart(active && code ? symbol : null, (s) => fetchKrValueupOne(code!, s), planAgain)
 
   const ready = screen.data?.status === 'ready' ? screen.data : null
   const row = ready?.companies.find((c) => c.symbol === symbol)
@@ -180,6 +187,7 @@ export default function StockPage({ active, t }: { active: boolean; t: ChartThem
           </div>
 
           {code && <Returns part={events} cancel={cancel.data} end={end} name={name} t={t} />}
+          {code && <Promised data={plan.data} />}
           <Business part={report} name={name} t={t} />
         </>
       )}
@@ -453,6 +461,81 @@ function Returns({
             </table>
           </div>
         </details>
+      )}
+    </Panel>
+  )
+}
+
+/** What the company set out to do in its value-up plan, next to the last reported years. */
+function Promised({ data }: { data: KrValueupOne | null }) {
+  const c = data?.status === 'ready' ? data.company : null
+  if (data?.status !== 'ready' || !data.covered) return null
+  const years = c?.years ?? []
+  const aims = c?.targets ?? []
+  return (
+    <Panel
+      title="밸류업 약속"
+      aside={
+        c?.filing && (
+          <span className="panel-aside">
+            {c.pending && '새 공시 확인 중, '}
+            <a href={kindUrl(c.filing.id)} target="_blank" rel="noreferrer">
+              {c.filing.day} 공시{c.filing.corrected && ` (${c.filing.corrected} 정정)`} 원문
+            </a>
+          </span>
+        )
+      }
+      note="기업가치 제고 계획 공시 본문에서 숫자로 적힌 목표를 자동으로 읽었어요. 뜻이 분명하지 않은 문장과 첨부 파일에만 있는 목표는 빠져요. 실적은 연결 지배주주 기준이고, 주주환원율은 (배당 + 자사주 매입) ÷ 순이익이에요. 별도, 누적, 여러 해 평균 같은 기준이 붙은 목표는 실적과 바로 견주면 안 돼요."
+    >
+      {!c ? (
+        <p className="muted">{data.complete ? '공시 없음' : '공시 확인 중'}</p>
+      ) : !c.filing ? (
+        <p className="muted">공시 확인 중</p>
+      ) : (
+        <>
+          {aims.length ? (
+            <div className="table-wrap">
+              <table className="tbl ledger">
+                <thead>
+                  <tr>
+                    <th scope="col">지표</th>
+                    <th scope="col">목표</th>
+                    <th scope="col">시점</th>
+                    {years.map((y) => (
+                      <th key={y.year} scope="col">{y.year}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {aims.map((t, i) => (
+                    <tr key={i}>
+                      <td>{{ roe: 'ROE', payout: '배당성향', return: '주주환원율', pbr: 'PBR' }[t.metric]}</td>
+                      <td className="em">
+                        {targetText(t)}
+                        {t.basis && <small className="flag-warn"> {t.basis}</small>}
+                      </td>
+                      <td>{t.year ?? '–'}</td>
+                      {years.map((y) => (
+                        <td key={y.year}>{t.metric === 'pbr' ? '–' : t.metric !== 'roe' && y.loss ? '적자' : pct(y[t.metric])}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <p className="muted">본문에서 읽은 숫자 목표 없음</p>
+          )}
+          {c.cancel && (
+            <p className="stock-filings">
+              자사주 소각: {c.cancel.quote} <span className="muted">{c.cancel.since} 계획 뒤 소각 결정 {!c.cancel.after ? '확인 중' : c.cancel.after.count ? `${c.cancel.after.count}건, 발행주식의 ${pct2(c.cancel.after.ratio)}` : '없음'}</span>
+            </p>
+          )}
+          <details className="stock-filings" key={c.code}>
+            <summary>공시 본문</summary>
+            <PlanText c={c} />
+          </details>
+        </>
       )}
     </Panel>
   )

@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import config
-from .data import fundamentals, groups, kr_cancel, kr_finance, kr_returns, kr_screen, prices, refresh, splitoffs, value
+from .data import fundamentals, groups, kr_cancel, kr_finance, kr_returns, kr_screen, kr_valueup, prices, refresh, splitoffs, value
 from .data.symbols import symbol_index
 from .engine import dividends as DV
 from .engine.backtest import BacktestError, run_backtest
@@ -194,6 +194,20 @@ def get_kr_cancel_company(code: str) -> dict:
         return out
     return {k: v for k, v in out.items() if k != "companies"} | {
         "company": next((c for c in out["companies"] if c["code"] == code), None)}
+
+
+@app.get("/api/kr-valueup")
+def get_kr_valueup() -> dict:
+    """Targets companies set in their value-up plans next to what they achieved."""
+    return kr_valueup.overview()
+
+
+@app.get("/api/kr-valueup/{code}")
+def get_kr_valueup_company(code: str) -> dict:
+    """One company with the text of its plan; ``company`` is None when it filed none, see ``covered``."""
+    if not re.fullmatch(r"\d[0-9A-Z]{5}", code):
+        raise HTTPException(400, "종목 코드는 6자리입니다.")
+    return kr_valueup.company(code)
 
 
 @app.get("/api/kr-returns/{code}/history")

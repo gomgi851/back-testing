@@ -13,7 +13,6 @@ and cancellations are compared by number of shares, restated for later splits (Y
 
 from __future__ import annotations
 
-import html as H
 import json
 import logging
 import math
@@ -23,45 +22,31 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 
 from .. import db
-from . import kr_returns, refresh
-from .kr_returns import KIND, _http, _kind_post, _pace
+from . import kind_filings, kr_returns, refresh
+from .kr_returns import _http
 
 log = logging.getLogger(__name__)
 
 FIRST_YEAR = 2021
 MARKETS = ["kospi", "kosdaq"]
-PAGE = 100  # the site never lists more at once
-_VERSION = 2
-# the search answers with an empty page unless every field of its form is sent
-_FORM = dict.fromkeys(("disclosureType01", "disclosureType02", "pDisclosureType01", "pDisclosureType02", "searchCodeType",
-                       "repIsuSrtCd", "allRepIsuSrtCd", "oldSearchCorpName", "disclosureType", "disTypevalue", "reportCd",
-                       "searchCorpName", "business", "marketType", "settlementMonth", "securities", "submitOblgNm",
-                       "enterprise", "reportNmPop"), "")
 # only the cancellation itself: options or purchases called off also change the number of shares
 _WITHDRAWN = re.compile(r"(소각|이사회)\s*(결정|결의)?\s*(의|을|를)?\s*(철회|취소)")
 _REDEEMED = re.compile(r"(상환전환우선주|전환상환우선주|상환우선주|상환주식|RCPS)[^.]{0,40}(상환|소각)(?!\s*대상이\s*아)")
-_ROW = re.compile(r"companysummary_open\('(\w{5})'.*?openDisclsViewer\('(\d{14})'[^>]*title='([^']*)'", re.S)
 
 
 def parse_list(page: str) -> list[dict]:
     """[{"code5", "id", "day", "fix": corrects an earlier one}], leaving out what a subsidiary decided and redeemed preferred shares."""
     out = []
     for row in page.split("<tr")[1:]:
-        m = _ROW.search(row)
+        m = kind_filings.ROW.search(row)
         if m and "자회사" not in m[3] and "상환" not in m[3]:
-            out.append({"code5": m[1], "id": m[2], "day": f"{m[2][:4]}-{m[2][4:6]}-{m[2][6:8]}", "fix": "[정정]" in row})
+            out.append({"code5": m[1], "id": m[2], "day": kind_filings.day_of(m[2]), "fix": "[정정]" in row})
     return out
 
 
-def parse_versions(page: str) -> list[str]:
-    """Document numbers of a filing and its corrections, oldest first, without attachments added later."""
-    return [n for n, title in re.findall(r"<option value=['\"]?(\d{14})[^>]*>([^<]*)", page) if "소각" in title]
-
-
-def _cells(page: str) -> list[list[str]]:
-    rows = re.findall(r"<tr.*?</tr>", re.sub(r"<(script|style).*?</\1>", "", page, flags=re.S), re.S)
-    return [[re.sub(r"\s+", " ", H.unescape(re.sub(r"<[^>]+>", " ", c))).strip()
-             for c in re.findall(r"<t[dh].*?</t[dh]>", r, re.S)] for r in rows]
+def _is_form(title: str) -> bool:
+    """Leaves out attachments, some of them added later."""
+    return "소각" in title
 
 
 def _num(text: str) -> float:
@@ -86,7 +71,7 @@ def parse_document(page: str) -> dict:
     """The figures of one filing. ``total``: common shares outstanding before the cancellation;
     ``reason``: why it was corrected; ``redeemed``: preferred shares paid back like a loan."""
     out: dict = {"common": 0.0, "preferred": 0.0, "total": 0.0, "amount": None, "method": "", "planned": None, "decided": None, "reason": "", "redeemed": False}
-    rows = [c for c in _cells(page) if len(c) >= 2]
+    rows = [c for c in kind_filings.cells(page) if len(c) >= 2]
     # a corrected filing opens with a table of what changed, under the same labels: skip to the form itself
     starts = [i for i, c in enumerate(rows) if len(c) == 3 and "소각할주식의종류" in c[0].replace(" ", "") and "보통" in c[1]]
     if not starts:
@@ -119,115 +104,27 @@ def parse_document(page: str) -> dict:
     return out
 
 
-def _get(url: str, **params) -> str:
-    _pace("kind")
-    r = _http().get(url, params=params or None, timeout=30, headers={"Referer": f"{KIND}/"})
-    r.raise_for_status()
-    if "charset" not in (r.headers.get("content-type") or "").lower():
-        r.encoding = "utf-8"
-    return r.text
-
-
 def _fetch_list(year: int) -> list[dict]:
-    out: list[dict] = []
-    seen = 0
-    for page in range(1, 40):
-        html = _kind_post("/disclosure/details.do", _FORM | {
-            "method": "searchDetailsSub", "forward": "details_sub", "currentPageSize": PAGE, "pageIndex": page,
-            "orderMode": 1, "orderStat": "D", "reportNm": "주식소각결정", "reportNmTemp": "주식소각결정",
-            "fromDate": f"{year}-01-01", "toDate": f"{year}-12-31",
-        })
-        total = re.search(r"전체\s*<em>([\d,]+)</em>", html)
-        rows = html.count("openDisclsViewer(")
-        if not total or (not rows and seen < int(total[1].replace(",", ""))):
-            break
-        out += parse_list(html)
-        seen += rows
-        if seen >= int(total[1].replace(",", "")):
-            return out
-    raise RuntimeError(f"incomplete list of {year}: {seen} filings")
-
-
-class _Unusual(ValueError):
-    """The filing came, but its text is not understood."""
-
-    def __init__(self, versions: list[str]) -> None:
-        super().__init__("not the usual form")
-        self.versions = versions
+    return kind_filings.read_list("주식소각결정", year, parse_list)
 
 
 def _fetch_filing(filing: dict) -> dict:
-    versions = parse_versions(_get(f"{KIND}/common/disclsviewer.do", method="search", acptno=filing["id"]))
-    if not versions:
-        raise RuntimeError("no document in the answer")
-    frame = _get(f"{KIND}/common/disclsviewer.do", method="searchContents", docNo=versions[-1])
-    url = re.search(re.escape(KIND) + r"/external/[\w/.]+\.htm", frame)
-    if not url:
-        raise RuntimeError("no document address in the answer")
+    versions, page = kind_filings.document(filing["id"], _is_form)
     try:
-        return {"chain": versions[0], "last": versions[-1], **parse_document(_get(url[0]))}
+        return {"chain": versions[0], "last": versions[-1], **parse_document(page)}
     except ValueError as e:
-        raise _Unusual(versions) from e
+        raise kind_filings.Unusual(versions) from e
 
 
-def _load(prefix: str) -> dict[str, dict]:
-    with db.connect() as conn:
-        rows = conn.execute("SELECT k, v FROM kv WHERE k >= ? AND k < ?", (prefix, prefix[:-1] + ";")).fetchall()
-    boxes = {k[len(prefix):]: json.loads(v) for k, v in rows}
-    return {k: b for k, b in boxes.items() if b.get("v") == _VERSION}
-
-
-def _list_due(year: int, box: dict | None, now: float) -> bool:
-    if not box:
-        return True
-    # a past year is settled once it was read well after its last day
-    settled = date.fromtimestamp(box["t"]) > date(year + 1, 1, 7)
-    return now - box["t"] > (30 * 86400 if settled else 12 * 3600)
+_KIND = kind_filings.Kind("kcl:", "kcd:", 2, FIRST_YEAR, lambda y: _fetch_list(y), lambda f: _fetch_filing(f))
 
 
 def _state(codes5: set[str], today: date) -> dict:
-    """What is stored, and what is still to do for these companies."""
-    now = time.time()
-    lists, known = _load("kcl:"), _load("kcd:")
-    years = range(today.year, FIRST_YEAR - 1, -1)
-    listed = {f["id"]: f for y in years for f in lists.get(str(y), {}).get("data", []) if f["code5"] in codes5}
-    known = {i: k | listed.get(i, {}) for i, k in known.items()}
-    unread = [f for i, f in listed.items() if i not in known or known[i].get("unread")]
-    return {
-        "years": [y for y in years if _list_due(y, lists.get(str(y)), now)],
-        "todo": [f for f in unread if now > known.get(f["id"], {}).get("retry", 0)],
-        "unread": unread, "known": known,
-        "complete": all(str(y) in lists for y in years),  # without every list nobody can be said to have none
-    }
+    return kind_filings.state(_KIND, codes5, today)
 
 
 def collect(codes5: set[str]) -> None:
-    """Read the lists that are due, then every filing not read yet, newest first."""
-    today = date.today()
-    trouble: Exception | None = None
-    for y in _state(codes5, today)["years"]:
-        try:
-            db.kv_set(f"kcl:{y}", json.dumps({"v": _VERSION, "t": time.time(), "data": _fetch_list(y)}))
-        except Exception as e:  # noqa: BLE001 - the filings of the other years can still be read
-            trouble = e
-    state = _state(codes5, today)
-    down = 0
-    for f in state["todo"]:
-        try:
-            data = _fetch_filing(f)
-            down = 0
-        except Exception as e:  # noqa: BLE001
-            log.warning("cancellation filing %s not read: %s", f["id"], e)
-            down += 1
-            tries = state["known"].get(f["id"], {}).get("tries", 0) + 1
-            data = {"unread": True, "tries": tries, "retry": time.time() + min(3600 * 6 ** tries, 30 * 86400)}
-            if isinstance(e, _Unusual):
-                data |= {"chain": e.versions[0], "last": e.versions[-1]}
-        db.kv_set(f"kcd:{f['id']}", json.dumps({"v": _VERSION, **f, **data}, ensure_ascii=False))
-        if down >= 5:
-            raise RuntimeError("the source does not answer as usual")  # ``refresh`` tries again later
-    if trouble:
-        raise trouble
+    kind_filings.collect(_KIND, codes5)
 
 
 def latest(filings: list[dict]) -> list[dict]:
@@ -412,5 +309,5 @@ def _overview() -> dict:
     active = {e["kcode"] for e in data["treasury"]} | {e["code5"] for e in found["events"]}
     split, more = splits([_symbol(u) for u in companies if u["code"][:5] in active])
     return {"status": "ready", "refreshing": found["refreshing"] or more, "paused": failing, "left": sum(found["unread"].values()),
-            "since": FIRST_YEAR,
+            "since": FIRST_YEAR, "complete": found["complete"],
             "companies": summarize(companies, data["treasury"], found["events"], found["unread"], found["complete"], split)}

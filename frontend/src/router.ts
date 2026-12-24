@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-export type Page = 'screen' | 'stock' | 'value' | 'ranking' | 'dividends' | 'buyback' | 'cancel' | 'groups' | 'backtest'
+export type Page = 'screen' | 'stock' | 'value' | 'ranking' | 'dividends' | 'buyback' | 'cancel' | 'valueup' | 'groups' | 'backtest'
 
 const PATHS: Record<Page, { path: string; label: string }> = {
   screen: { path: '/screen', label: '종목 찾기' },
@@ -10,6 +10,7 @@ const PATHS: Record<Page, { path: string; label: string }> = {
   dividends: { path: '/dividends', label: '배당' },
   buyback: { path: '/buyback', label: '자사주' },
   cancel: { path: '/cancel', label: '소각' },
+  valueup: { path: '/valueup', label: '밸류업' },
   groups: { path: '/groups', label: '기업구조' },
   backtest: { path: '/backtest', label: '백테스트' },
 }
@@ -19,7 +20,7 @@ export const info = (page: Page) => PATHS[page]
 export const MENU: { label: string; pages: Page[] }[] = [
   { label: '종목 찾기', pages: ['screen'] },
   { label: '종목 분석', pages: ['stock', 'value'] },
-  { label: '주주환원', pages: ['ranking', 'dividends', 'buyback', 'cancel'] },
+  { label: '주주환원', pages: ['ranking', 'dividends', 'buyback', 'cancel', 'valueup'] },
   { label: '기업구조', pages: ['groups'] },
   { label: '백테스트', pages: ['backtest'] },
 ]
@@ -28,7 +29,7 @@ export const MENU: { label: string; pages: Page[] }[] = [
 if (location.pathname === '/' && /[#&]c=/.test(location.hash)) history.replaceState(null, '', `/backtest${location.hash}`)
 
 export const pageOf = (pathname: string): Page =>
-  (Object.keys(PATHS) as Page[]).find((p) => pathname.startsWith(PATHS[p].path)) ?? 'screen'
+  (Object.keys(PATHS) as Page[]).find((p) => pathname === PATHS[p].path || pathname.startsWith(`${PATHS[p].path}/`)) ?? 'screen'
 
 const EVENT = 'app:navigate'
 

@@ -22,6 +22,7 @@ import RankingPage from './pages/RankingPage'
 import ScreenPage from './pages/ScreenPage'
 import StockPage from './pages/StockPage'
 import ValuePage from './pages/ValuePage'
+import ValueupPage from './pages/ValueupPage'
 import { MENU, info, navigate, onBacktestLoad, useRoute, type Page } from './router'
 import { theme } from './theme'
 
@@ -231,6 +232,12 @@ export default function App() {
       {visited.has('cancel') && (
         <main className="page-main" hidden={page !== 'cancel'}>
           <CancelPage active={page === 'cancel'} />
+          <Footer />
+        </main>
+      )}
+      {visited.has('valueup') && (
+        <main className="page-main" hidden={page !== 'valueup'}>
+          <ValueupPage active={page === 'valueup'} />
           <Footer />
         </main>
       )}

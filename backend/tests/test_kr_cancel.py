@@ -4,6 +4,7 @@ from datetime import date
 import pytest
 
 from app import db
+from app.data import kind_filings as F
 from app.data import kr_cancel as K
 
 
@@ -52,8 +53,8 @@ def test_list_leaves_out_subsidiaries_and_redemptions():
         + _listed("00003", "20261224000241", "주식소각 결정(상환전환우선주)")
     assert K.parse_list(page) == [{"code5": "00001", "id": "20261224000239", "day": "2026-12-24", "fix": False}]
     assert K.parse_list(_listed("00001", "20261224000239", "주식 소각 결정", "<font color='#FF8040'>[정정]</font>"))[0]["fix"]
-    assert K.parse_versions("<option value='20260721004824|Y'>주식 소각 결정</option><option value=\"20261216002547\">[정정]주식소각 결정"
-                            "</option><option value='20261224001569'>기타공개첨부서류</option>") == ["20260721004824", "20261216002547"]
+    assert F.parse_versions("<option value='20260721004824|Y'>주식 소각 결정</option><option value=\"20261216002547\">[정정]주식소각 결정"
+                            "</option><option value='20261224001569'>기타공개첨부서류</option>", K._is_form) == ["20260721004824", "20261216002547"]
 
 
 def _filing(i, chain, last, common=10.0, **more):
@@ -99,7 +100,7 @@ def test_collect_reads_each_filing_once_and_waits_after_a_failure(monkeypatch):
     def filing(f):
         read.append(f["code5"])
         if f["code5"] == "00001":
-            raise K._Unusual(["c1", "c2"])
+            raise F.Unusual(["c1", "c2"])
         return _filing(f["id"], "c9", "c9", code5=f["code5"])
     monkeypatch.setattr(K, "_fetch_filing", filing)
     both = {"00001", "00002"}
@@ -117,7 +118,7 @@ def test_notice_pages_stop_the_collection_and_nothing_is_called_read(monkeypatch
     many = [{"code5": f"{i:05d}", "id": f"{YEAR}{i:05d}", "day": f"{YEAR}-02-01"} for i in range(20)]
     monkeypatch.setattr(K, "_fetch_list", lambda y: many if y == YEAR else [])
     calls = []
-    monkeypatch.setattr(K, "_get", lambda url, **p: calls.append(1) or "<html>notice</html>")
+    monkeypatch.setattr(F, "get", lambda url, **p: calls.append(1) or "<html>notice</html>")
     codes = {f["code5"] for f in many}
     with pytest.raises(RuntimeError):
         K.collect(codes)
@@ -126,12 +127,12 @@ def test_notice_pages_stop_the_collection_and_nothing_is_called_read(monkeypatch
 
 def test_lists_must_be_whole(monkeypatch):
     _clear()
-    monkeypatch.setattr(K, "_kind_post", lambda *a: "<tbody>")
+    monkeypatch.setattr(F, "_kind_post", lambda *a: "<tbody>")
     with pytest.raises(RuntimeError):
         K._fetch_list(2025)
-    monkeypatch.setattr(K, "_kind_post", lambda *a: "전체 <em>1</em>" + _listed("00001", "20251224000239", "주식 소각 결정"))
+    monkeypatch.setattr(F, "_kind_post", lambda *a: "전체 <em>1</em>" + _listed("00001", "20251224000239", "주식 소각 결정"))
     assert len(K._fetch_list(2025)) == 1
-    monkeypatch.setattr(K, "_kind_post", lambda *a: "전체 <em>0</em>")
+    monkeypatch.setattr(F, "_kind_post", lambda *a: "전체 <em>0</em>")
     assert K._fetch_list(2025) == []
 
     def fail_one(y):
@@ -148,9 +149,9 @@ def test_lists_must_be_whole(monkeypatch):
 
 def test_past_year_is_read_again_after_new_year():
     at = K.time.mktime((2026, 12, 31, 12, 0, 0, 0, 0, -1))
-    assert K._list_due(2026, {"t": at}, at + 13 * 3600)
+    assert F.list_due(2026, {"t": at}, at + 13 * 3600)
     later = K.time.mktime((2027, 1, 10, 12, 0, 0, 0, 0, -1))
-    assert not K._list_due(2026, {"t": later}, later + 86400)
+    assert not F.list_due(2026, {"t": later}, later + 86400)
 
 
 def _bought(kcode, day, shares):

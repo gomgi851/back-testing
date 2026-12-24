@@ -624,6 +624,51 @@ export type KrCancelOne =
 export const fetchKrCancelOne = (code: string, signal?: AbortSignal) => getJson<KrCancelOne>(`/api/kr-cancel/${code}`, signal)
 export const fetchKrCancel = (signal?: AbortSignal) => getJson<KrCancel>('/api/kr-cancel', signal)
 
+export type PlanMetric = 'roe' | 'payout' | 'return' | 'pbr'
+/** day: of the first version; corrected: of the last correction */
+export type PlanRef = { id: string; day: string; corrected: string | null; kind: 'plan' | 'progress' | 'restated' | 'short' }
+export type PlanTarget = {
+  metric: PlanMetric
+  /** fractions, or times book value for PBR */
+  low: number
+  high: number
+  limit: string
+  year: number | null
+  /** word in the sentence that makes it a different measure than ours, such as 별도 */
+  basis: string | null
+  quote: string
+  filing: PlanRef
+  /** latest result − low; null where the two do not compare */
+  gap: number | null
+}
+export type PlanYear = { year: number; roe: number | null; payout: number | null; return: number | null; loss: boolean }
+export type PlanCompany = {
+  code: string
+  symbol: string
+  name: string
+  market: KrMarket
+  market_cap: number
+  years: PlanYear[]
+  pending: boolean
+  filing: PlanRef | null
+  /** what the company says about itself; null in older forms */
+  high_dividend: boolean | null
+  targets: PlanTarget[]
+  cancel: { quote: string; filing: PlanRef; since: string; /** null while the decisions are not all read */ after: { count: number; day: string | null; ratio: number | null } | null } | null
+  /** the rest only for one company */
+  text?: string
+  notes?: string
+  pbr_plan?: string
+  filed?: (PlanRef & { title: string })[]
+}
+export type KrValueup =
+  | { status: 'loading'; error: string | null }
+  | { status: 'ready'; refreshing: boolean; paused: boolean; left: number; none: number | null; companies: PlanCompany[] }
+export type KrValueupOne = { status: 'loading'; error: string | null } 
+  | { status: 'ready'; refreshing: boolean; /** every list was read */ complete: boolean; /** among the companies we look at */ covered: boolean; company: PlanCompany | null }
+export const fetchKrValueup = (signal?: AbortSignal) => getJson<KrValueup>('/api/kr-valueup', signal)
+export const fetchKrValueupOne = (code: string, signal?: AbortSignal) => getJson<KrValueupOne>(`/api/kr-valueup/${code}`, signal)
+
 export const fetchGroups = (signal?: AbortSignal) => getJson<{ groups: GroupRow[]; loading: boolean }>('/api/groups', signal)
 /** Group structures already seen in this visit: shown at once when picked again. */
 const seenGroups = new Map<string, { at: number; g: GroupDetail }>()
