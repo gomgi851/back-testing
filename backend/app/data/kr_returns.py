@@ -258,7 +258,8 @@ def fetch_universe() -> list[dict]:
     preferred: dict[str, float] = {}  # first five characters of the code -> market cap of preferred shares
     for market, label in (("kospi", "KOSPI"), ("kosdaq", "KOSDAQ")):
         pages = TOP_LIMITS[market] // 100 + 2  # ETFs/preferreds are skipped, so read a bit further
-        for page in range(1, pages + 1):
+        small = False  # past the companies we follow: only their preferred shares are of interest, down to the last page
+        for page in range(1, (60 if market == "kospi" else pages) + 1):
             _pace("naver")
             r = _http().get(f"{NAVER_API}/{label}", params={"page": page, "pageSize": 100}, timeout=20)
             r.raise_for_status()
@@ -274,11 +275,12 @@ def fetch_universe() -> list[dict]:
                 if code[-1] != "0":
                     preferred[code[:5]] = preferred.get(code[:5], 0.0) + cap
                     continue
-                out.append({"code": code, "name": name, "market": market,
-                            "price": _num(s.get("closePrice")), "market_cap": cap})
-            if not stocks or (smallest is not None and smallest < MIN_MARKET_CAP):
+                if not small:
+                    out.append({"code": code, "name": name, "market": market,
+                                "price": _num(s.get("closePrice")), "market_cap": cap})
+            small = small or page >= pages or (smallest is not None and smallest < MIN_MARKET_CAP)
+            if len(stocks) < 100 or small and market != "kospi":  # hardly any preferred shares on KOSDAQ
                 break
-    # only preferred shares above the size limit are read; the smaller ones hardly matter
     return [u | {"pref_cap": preferred.get(u["code"][:5], 0.0)} for u in out]
 
 

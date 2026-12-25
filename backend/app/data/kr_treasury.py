@@ -60,13 +60,31 @@ def parse(page: str) -> dict:
     return out
 
 
+HISTORY = "tsyh:"  # company -> [[day, shares held, shares issued], ...], a row whenever either has changed
+
+
+def _keep(code: str, now: dict) -> None:
+    """The source shows only today's holding, so what it was before must be kept from now on."""
+    if now["shares"] is None:
+        return
+    rows = json.loads(db.kv_get(HISTORY + code) or "[]")
+    if not rows or rows[-1][1:] != [now["shares"], now["issued"]]:
+        rows.append([time.strftime("%Y-%m-%d", time.localtime(now["t"])), now["shares"], now["issued"]])
+        db.kv_set(HISTORY + code, json.dumps(rows))
+
+
 def _fetch(code: str) -> None:
     with groups._wise:
         r = groups._http().get(URL, params={"cmp_cd": code}, timeout=20)
         time.sleep(PAUSE)
     r.raise_for_status()
     r.encoding = "utf-8"
-    db.kv_set(KEY + code, json.dumps({"t": time.time(), **parse(r.text)}))
+    now = {"t": time.time(), **parse(r.text)}
+    try:
+        _keep(code, now)
+    except (ValueError, TypeError, LookupError) as e:  # an unreadable history is left alone; today's figure counts more
+        log.warning("history of own shares of %s not kept: %s", code, e)
+    db.kv_set(KEY + code, json.dumps(now))
 
 
 _tried: dict[str, float] = {}  # company whose page did not come -> when to ask again

@@ -45,7 +45,8 @@ def _yearly(rows: list[dict]) -> bool:
 
 
 def _own_shares(rows: list[dict], held: float | None = None) -> float:
-    """What to multiply the recent earnings per share by before dividing them by the book value per share.
+    """What to multiply the recent earnings per share by before dividing them by the book value per share, for a
+    company whose own shares are not known.
     The source counts the shares a company holds of itself in the first but not in the second, so the
     quotient is too low for a company with many of them. The yearly return on equity shows by how much; the
     smaller one of two years, as new shares within a year move it too. ``held``: the part it holds now, at
@@ -57,6 +58,15 @@ def _own_shares(rows: list[dict], held: float | None = None) -> float:
         if b["eps"] and abs(b["roe"]) >= 2 and a["bps"] > 0 and b["bps"] > 0:  # rounding blurs smaller ones
             found.append(b["roe"] / 100 * (a["bps"] + b["bps"]) / 2 / b["eps"])
     return min(max(min(found[-2:], default=1.0), 1.0), 3.0 if held is None else 1 / (1 - min(held, 0.9)))
+
+
+def _all_shares(rows: list[dict], u: dict) -> float:
+    """Shares the source spreads the earnings over, as a multiple of the common ones: with the preferred ones, by
+    the last annual report. Without any listed the rest is only common shares cancelled or issued since."""
+    last = rows[-1] if rows else {}
+    if not u.get("pref_cap") or not last.get("eps") or not last.get("net_income") or not u["price"]:
+        return 1.0
+    return min(max(last["net_income"] / last["eps"] / (u["market_cap"] / u["price"]), 1.0), 3.0)
 
 
 def _since_listing(rows: list[dict], returns: dict[int, tuple[float, float]], listed: str | None) -> list[dict]:
@@ -75,9 +85,14 @@ def _since_listing(rows: list[dict], returns: dict[int, tuple[float, float]], li
 
 
 def company(u: dict, fin: dict | None, returns: dict[int, tuple[float, float]], today: date,
-            listed: str | None = None, held: float | None = None) -> dict:
-    """The figures of one company. ``returns``: {year: (buybacks, dividends)} in won. Pure function."""
-    cap = u["market_cap"] + (u.get("pref_cap") or 0.0)  # dividends include those on preferred shares
+            listed: str | None = None, own: tuple[float | None, float] | None = None) -> dict:
+    """The figures of one company. ``returns``: {year: (buybacks, dividends)} in won. ``own``: the part of its
+    shares it holds itself (None if unknown) and the most it can be. Those earn nothing for anyone, so they
+    count neither in the earnings per share nor in what is paid for the returns. Pure function."""
+    held, most = own or (None, None)
+    held = None if held is None else min(held, 0.9)
+    # dividends include those on preferred shares
+    cap = u["market_cap"] * (1 - (held or 0.0)) + (u.get("pref_cap") or 0.0)
     recent = (fin or {}).get("recent") or {}
     eps, bps = recent.get("eps"), recent.get("bps")
     rows = _reported((fin or {}).get("years") or [], today)
@@ -88,6 +103,9 @@ def company(u: dict, fin: dict | None, returns: dict[int, tuple[float, float]], 
     sound = [(r.get("debt_ratio") or 0) >= 0 and (r.get("bps") is None or r["bps"] > 0) for r in rows]
     roes = [r.get("roe") for r in rows] if all(sound) else [None]
     recovering = not all(sound[-1:])  # equity is only just positive again: the ratio would be huge
+
+    if eps is not None:
+        eps *= _own_shares(rows, most) if held is None else 1 / (1 - held / _all_shares(rows, u))
 
     ends = [r["year"] * 12 + r["month"] for r in rows]
     regular = all(b - a >= 12 for a, b in zip(ends, ends[1:]))  # a year may be missing before the listing
@@ -109,7 +127,7 @@ def company(u: dict, fin: dict | None, returns: dict[int, tuple[float, float]], 
         "pbr": u["price"] / bps if bps and bps > 0 else None,
         "per": u["price"] / eps if eps and eps > 0 else None,
         "roe": sum(roes) / len(roes) / 100 if full and None not in roes else None,
-        "roe_recent": eps * _own_shares(rows, held) / bps if not recovering and eps is not None and bps and bps > 0 else None,
+        "roe_recent": eps / bps if not recovering and eps is not None and bps and bps > 0 else None,
         "debt_ratio": debt / 100 if debt is not None and debt >= 0 else None,
         "return_yield": total / len(public) / cap if known and cap > 0 else None,
         "payout": total / income if known and income and income > 0 else None,
@@ -127,15 +145,17 @@ def _owners() -> dict[str, dict]:
     return {k[4:]: b for k, b in ((k, json.loads(v)) for k, v in rows) if b.get("v") == groups._VERSION}
 
 
-def _held() -> dict[str, float]:
-    """{code: the part of its shares that a company holds itself, or the upper limit}, as far as ``kr_treasury`` has read it."""
+def _held() -> dict[str, tuple[float | None, float]]:
+    """{code: (the part of its shares that a company holds itself, None if unknown; the most it can be)}, as far
+    as ``kr_treasury`` has read it."""
     with db.connect() as conn:
         rows = conn.execute("SELECT k, v FROM kv WHERE k >= 'tsy:' AND k < 'tsy;'").fetchall()
     out = {}
     for k, v in rows:
         try:
             b = json.loads(v)
-            out[k[4:]] = b["under"] if b["shares"] is None else b["shares"] / b["issued"]
+            part = None if b["shares"] is None else b["shares"] / b["issued"]
+            out[k[4:]] = (part, b["under"] + 0.0 if part is None else part)
         except (ValueError, KeyError, TypeError, ZeroDivisionError):  # one bad row must not stop the table
             log.warning("unusable row %s", k)
     return out

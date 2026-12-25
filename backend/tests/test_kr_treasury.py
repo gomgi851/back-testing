@@ -1,3 +1,4 @@
+import json
 from datetime import date
 
 import pytest
@@ -97,6 +98,15 @@ def test_a_new_layout_stops_the_round(monkeypatch):
     for text in ("N/A", ",0", "1,,0", "1,2"):
         with pytest.raises(ValueError):
             T.parse(_page(("자사주", text, "1.0")))
+
+
+def test_only_changes_are_kept(monkeypatch):
+    kv = {}
+    monkeypatch.setattr(T.db, "kv_get", kv.get)
+    monkeypatch.setattr(T.db, "kv_set", kv.__setitem__)
+    for day, shares in enumerate((100.0, 100.0, None, 80.0)):
+        T._keep("000000", {"t": 1.8e9 + day * 86400, "shares": shares, "issued": 1000.0})
+    assert [r[1:] for r in json.loads(kv["tsyh:000000"])] == [[100.0, 1000.0], [80.0, 1000.0]]
 
 
 def test_the_screen_stands_without_own_shares(monkeypatch):

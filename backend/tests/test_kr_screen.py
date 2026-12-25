@@ -62,6 +62,16 @@ def test_recent_roe_counts_a_companys_own_shares_once():
     assert S._own_shares(fin["years"]) == pytest.approx(1.2917, abs=1e-3)
     assert S.company(U, fin, {}, TODAY)["roe_recent"] == pytest.approx(0.05 * 1.2917, abs=1e-4)
     assert S._own_shares(fin["years"], 0.01) == pytest.approx(1.0101, abs=1e-4)  # cancelled since
+    # nobody is paid for those shares: they count neither in the price of the earnings nor in that of the returns
+    plain, own = (S.company(U, fin, {2024: (0, 90)}, TODAY, own=o) for o in (None, (0.25, 0.25)))
+    assert own["per"] == pytest.approx(plain["pbr"] / own["roe_recent"]) and own["market_cap"] == plain["market_cap"]
+    cap = U["market_cap"] + U["pref_cap"]
+    assert own["return_yield"] == pytest.approx(plain["return_yield"] * cap / (cap - 0.25 * U["market_cap"]))
+    unknown = S.company(U, fin, {2024: (0, 90)}, TODAY, own=(None, 0.01))  # estimated, up to the limit
+    assert unknown["return_yield"] == plain["return_yield"] and unknown["roe_recent"] == pytest.approx(0.05 * 1.0101, abs=1e-5)
+    # 9 common shares, and 12 that share the earnings: 2.25 of 12 are its own
+    fin["years"][2] |= {"net_income": 14.4, "eps": 1.2}
+    assert S.company(U, fin, {}, TODAY, own=(0.25, 0.25))["roe_recent"] == pytest.approx(0.05 * 12 / 9.75)
     fin["years"][1]["eps"] = 2.0  # one odd year is not trusted
     assert S._own_shares(fin["years"]) == 1.0
 
