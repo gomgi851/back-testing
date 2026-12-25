@@ -92,7 +92,7 @@ export default function ValuePage({ active, t }: { active: boolean; t: ChartThem
   const krKey = symbols.filter((s) => /\.(KS|KQ)$/.test(s)).join(',')
   useEffect(() => {
     if (!active || !krKey) return
-    const missing = krKey.split(',').filter((s) => !(s in risks))
+    const missing = krKey.split(',').filter((s) => !(s in risks) || risks[s]?.signals.some((x) => x.status === 'unknown'))
     if (!missing.length) return
     const ctl = new AbortController()
     fetchKrRisk(missing, ctl.signal)
@@ -221,6 +221,12 @@ function ScoreBar({ r }: { r: ValueReport }) {
   )
 }
 
+const RISK_LOOK = {
+  warn: { card: 'warn', icon: '!', text: '주의' },
+  unknown: { card: 'fail', icon: '?', text: '미확인' },
+  ok: { card: 'pass', icon: '✓', text: '양호' },
+}
+
 /** Ownership and listing-structure signs, kept out of the Buffett score. */
 function RiskSignals({ risk }: { risk: KrRisk }) {
   const warns = risk.signals.filter((s) => s.status === 'warn').length
@@ -228,7 +234,7 @@ function RiskSignals({ risk }: { risk: KrRisk }) {
     <div className="sub-chart">
       <div className="sub-chart-head">
         <h4>한국 주식 구조 점검</h4>
-        <span className="muted">{warns ? `주의 ${warns}개` : risk.group ? '눈에 띄는 위험 신호 없음' : '일부만 점검'}</span>
+        <span className="muted">{warns ? `주의 ${warns}개` : risk.signals.some((s) => s.status === 'unknown') ? '확인 못 한 공시 있음' : risk.group ? '눈에 띄는 위험 신호 없음' : '일부만 점검'}</span>
         {risk.group && (
           <button type="button" className="ghost-btn sm" onClick={() => navigate('/groups', `?g=${risk.group}`)}>
             {risk.group_name} 그룹 구조 보기
@@ -237,14 +243,14 @@ function RiskSignals({ risk }: { risk: KrRisk }) {
       </div>
       <div className="checklist">
         {risk.signals.map((s) => (
-          <details key={s.key} className={`check-card ${s.status === 'warn' ? 'warn' : 'pass'}`}>
+          <details key={s.key} className={`check-card ${RISK_LOOK[s.status].card}`}>
             <summary>
             <div className="check-head">
               <span className="check-icon" aria-hidden>
-                {s.status === 'warn' ? '!' : '✓'}
+                {RISK_LOOK[s.status].icon}
               </span>
               <span className="check-title">{s.title}</span>
-              <span className="check-status">{s.status === 'warn' ? '주의' : '양호'}</span>
+              <span className="check-status">{RISK_LOOK[s.status].text}</span>
             </div>
             <strong className="check-value sm">{s.value}</strong>
             </summary>

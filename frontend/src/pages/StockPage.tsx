@@ -300,9 +300,11 @@ function Strip({ m, value, none, all }: { m: (typeof METRICS)[number]; value: nu
   )
 }
 
+const RISK_ORDER = { warn: 0, unknown: 1, ok: 2 }
+
 function Structure({ part }: { part: Part<KrRisk | undefined> }) {
   const risk = part.data
-  const signals = [...(risk?.signals ?? [])].sort((a, b) => Number(b.status === 'warn') - Number(a.status === 'warn'))
+  const signals = [...(risk?.signals ?? [])].sort((a, b) => RISK_ORDER[a.status] - RISK_ORDER[b.status])
   const warns = signals.filter((s) => s.status === 'warn').length
   return (
     <section className="stock-structure">
@@ -314,7 +316,9 @@ function Structure({ part }: { part: Part<KrRisk | undefined> }) {
               ? `구조에서 확인할 점 ${warns}개`
               : !signals.length
                 ? '구조 자료 없음'
-                : risk.group
+                : signals.some((s) => s.status === 'unknown')
+                  ? '구조에서 아직 확인 못 한 공시가 있어요'
+                  : risk.group
                   ? '구조에서 확인할 점 없음'
                   : '구조는 일부만 점검'}
         </h2>

@@ -36,7 +36,7 @@ import lxml.html
 import numpy as np
 
 from .. import db
-from . import kr_control, kr_owner, kr_returns, refresh
+from . import kind_filings, kr_control, kr_owner, kr_returns, refresh
 from .kr_returns import NAVER_API, _http, _num
 
 log = logging.getLogger(__name__)
@@ -330,7 +330,22 @@ def corrected(code: str, own: dict) -> dict:
     deals = kr_control.pending(kr_control.deals(code), change, today)
     if "sale" in deals:
         deals["sale"]["times"] = kr_control.premium(deals["sale"], kr_returns.quote(code))
-    return kr_owner.apply(own, change, today) | deals
+    return kr_owner.apply(own, change, today) | deals | _unread(code, today)
+
+
+_unread_memo: tuple[tuple[int, date, int], list[dict[str, str] | None]] | None = None
+
+
+def _unread(code: str, today: date) -> dict:
+    """{"unread": day of a filing that is still to be read, None for the lists themselves}, or nothing"""
+    global _unread_memo
+    memo, now = _unread_memo, (_generation, today, int(time.time() // 3600))  # lists go out of date by themselves
+    if not memo or memo[0] != now:
+        memo = _unread_memo = now, [kind_filings.unread(s.KIND, today) for s in (kr_owner, kr_control)]
+    if None in memo[1]:
+        return {"unread": None}
+    days = [d[code[:5]] for d in memo[1] if code[:5] in d]
+    return {"unread": max(days)} if days else {}
 
 
 def _collect_filings(source, codes5: set[str]) -> None:
@@ -342,12 +357,19 @@ def _collect_filings(source, codes5: set[str]) -> None:
             _generation += 1
 
 
+_FILINGS = {"largest shareholders": kr_owner, "control deals": kr_control}
+
+
+def collecting() -> bool:
+    return any(refresh.running(key) for key in _FILINGS)
+
+
 def renew_changes() -> None:
     """Look for new filings about the companies whose table is stored."""
     with db.connect() as conn:
         rows = conn.execute("SELECT k FROM kv WHERE k >= 'own:' AND k < 'own;'").fetchall()
     codes5 = {k[4:9] for k, in rows}
-    for key, source in (("largest shareholders", kr_owner), ("control deals", kr_control)):
+    for key, source in _FILINGS.items():
         if codes5 and source.due(codes5):
             refresh.background(key, lambda source=source: _collect_filings(source, codes5))
 
@@ -681,7 +703,7 @@ def overview() -> dict:
 # ------------------------------------------------------------------------------- risk signals
 
 def signals(code: str, structure: dict | None, own: dict | None) -> list[dict]:
-    """Korean-market warning signs for one company: ``status`` is "ok" or "warn". Pure function."""
+    """Korean-market warning signs for one company: ``status`` is "ok", "warn" or "unknown". Pure function."""
     from .splitoffs import CASES
 
     out: list[dict] = []
@@ -735,6 +757,11 @@ def signals(code: str, structure: dict | None, own: dict | None) -> list[dict]:
     if own and (new := own.get("change")):
         add("owner", "최대주주 변경", False, f"{new['date']} · {new['old']} → {new['new']}",
             "최대주주가 바뀌면 배당이나 투자 방침도 달라질 수 있어요. 경영권 매각 말고도 합병, 증여, 지분 매매로 바뀔 수 있어요.")
+    if not own or "unread" in own:
+        day = own and own["unread"]
+        what = f"{day}에 나온 최대주주 관련 공시를" if day else "최대주주 관련 공시를 최근 것까지"
+        out.append({"key": "filings", "title": "최대주주 공시", "status": "unknown", "value": "아직 확인 못 함",
+                    "why": f"{what} 아직 읽지 못했어요. 매각 계약이나 주식 담보, 최대주주 변경이 여기에 없어도 문제가 없다는 뜻은 아니에요."})
     if own and own.get("float") is not None:
         add("float", "유동주식 비율", own["float"] < 30, f"{own['float']:.1f}%",
             "시장에서 실제로 거래되는 주식이 적으면 일반주주의 목소리가 작고 주가 변동도 커지기 쉬워요.")

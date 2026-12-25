@@ -73,7 +73,7 @@ function passes(c: ScreenCompany, s: Settings): boolean {
     within(c.roe, s.roe, 100) &&
     within(c.return_yield, s.ry, 100) &&
     within(c.own, s.own, 100) &&
-    (s.risk === 'all' || (c.risk.scope !== 'pending' && c.risk.warnings.length > 0 === (s.risk === 'flagged')))
+    (s.risk === 'all' || (s.risk === 'flagged' ? c.risk.warnings.length > 0 : !c.risk.unread && !c.risk.warnings.length))
   )
 }
 
@@ -350,9 +350,9 @@ function Row({ c, collecting }: { c: ScreenCompany; collecting: boolean }) {
             <span key={w.key} className="flag-warn" title={w.value}>
               {w.title}
             </span>
-          ))
+          )).concat(c.risk.unread ? <span key="unread" className="muted">공시 미확인</span> : [])
         ) : (
-          <span className="muted">{{ group: '확인할 점 없음', float: '일부만 점검', pending: collecting ? '수집 중' : '자료 없음' }[c.risk.scope]}</span>
+          <span className="muted">{{ unread: '공시 미확인', group: '확인할 점 없음', float: '일부만 점검', pending: collecting ? '수집 중' : '자료 없음' }[c.risk.scope !== 'pending' && c.risk.unread ? 'unread' : c.risk.scope]}</span>
         )}
       </td>
     </tr>
@@ -371,7 +371,7 @@ function downloadCsv(rows: ScreenCompany[]) {
   const head = ['종목코드', '회사', '시장', 'PBR', '3년 ROE(%)', '최근 ROE(%)', '환원수익률(%)', '환원율(%)', '환원 계산 기간(년)', '자사주 비중(%)', '보유 자사주(%)', '소각 결정 없는 자사주(%)', 'PER', '부채비율(%)', '시가총액(원)', '구조에서 확인할 점']
   const lines = rows.map((c) => [
     `="${c.code}"`, c.name, MARKET_LABEL[c.market], n(c.pbr), n(c.roe, 100), n(c.roe_recent, 100), n(c.return_yield, 100), n(c.payout, 100, 1),
-    n(c.return_span || null, 1, 0), n(c.buyback_share, 100, 1), n(c.own_ratio, 100), n(c.own, 100), n(c.per), n(c.debt_ratio, 100, 1), c.market_cap.toFixed(0), c.risk.scope === 'pending' ? '미점검' : c.risk.warnings.map((w) => w.title).join(' / '),
+    n(c.return_span || null, 1, 0), n(c.buyback_share, 100, 1), n(c.own_ratio, 100), n(c.own, 100), n(c.per), n(c.debt_ratio, 100, 1), c.market_cap.toFixed(0), c.risk.scope === 'pending' ? '미점검' : [...c.risk.warnings.map((w) => w.title), ...(c.risk.unread ? ['공시 미확인'] : [])].join(' / '),
   ])
   const csv = [head, ...lines].map((r) => r.map((x) => `"${String(x).replaceAll('"', '""')}"`).join(',')).join('\r\n')
   const a = document.createElement('a')

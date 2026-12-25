@@ -36,6 +36,10 @@ def failing(key: str) -> bool:
     return times > 0 and time.time() - at < min(RETRY_AFTER * 6 ** (times - 1), RETRY_MAX)
 
 
+def running(key: str) -> bool:
+    return key in _running
+
+
 def report(key: str, ok: bool) -> None:
     """Record the outcome of a refresh, however it was started."""
     with _guard:

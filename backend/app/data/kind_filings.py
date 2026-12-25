@@ -140,6 +140,27 @@ def state(kind: Kind, codes5: set[str], today: date) -> dict:
     }
 
 
+STALE = 3 * 86400  # a list is renewed twice a day; one this old means that the source does not answer
+
+
+def unread(kind: Kind, today: date) -> dict[str, str] | None:
+    """{first five letters of the code: day of its latest filing not read}; None if the lists themselves are
+    missing or out of date, so that nothing can be said about any company."""
+    lists, known = _load(kind.lists, kind.version), _load(kind.texts, kind.version)
+    years = [str(y) for y in range(kind.first_year, today.year + 1)]
+    if any(y not in lists for y in years) or time.time() - lists[years[-1]]["t"] > STALE:
+        return None
+    # a later filing about the same topic tells the state by itself
+    last: dict[tuple[str, str | None], dict] = {}
+    for f in sorted((f for y in years for f in lists[y]["data"]), key=lambda f: f["id"]):
+        last[f["code5"], f.get("topic")] = f
+    out: dict[str, str] = {}
+    for f in last.values():
+        if f["id"] not in known or known[f["id"]].get("unread"):
+            out[f["code5"]] = max(out.get(f["code5"], ""), f["day"])
+    return out
+
+
 def collect(kind: Kind, codes5: set[str]) -> None:
     """Read the lists that are due, then every filing not read yet, newest first."""
     today = date.today()

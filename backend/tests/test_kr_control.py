@@ -131,3 +131,26 @@ def test_signals():
         now = G.signals("112040", None, {"sale": own["sale"] | {"times": times}})
         assert now[0]["value"] == f"주당 68,910원(현재가의 {text}배)"
     assert found["pledge"]["value"] == "가진 주식의 99% · 2026-12-22 공시" and found["pledge"]["status"] == "warn"
+
+
+def test_companies_whose_filings_are_not_all_read(monkeypatch):
+    import time
+
+    from app.data import kind_filings
+
+    lists = {"2025": {"t": 0, "data": [{"code5": "00001", "id": "a", "day": "2025-03-01"}, {"code5": "00002", "id": "b", "day": "2025-04-01"}]},
+             "2026": {"t": time.time(), "data": [{"code5": "00002", "id": "c", "day": "2026-05-01"}]}}
+    known = {"a": {"id": "a"}, "b": {"id": "b", "unread": True}}
+    monkeypatch.setattr(kind_filings, "_load", lambda prefix, version: lists if prefix == C.KIND.lists else known)
+    today = date(2026, 12, 25)
+    assert kind_filings.unread(C.KIND, today) == {"00002": "2026-05-01"}
+    known["c"] = {"id": "c"}
+    assert kind_filings.unread(C.KIND, today) == {}  # the later filing tells the state
+    assert kind_filings.unread(C.KIND, date(2027, 1, 1)) is None  # no list of the new year yet
+    lists["2026"]["t"] -= 4 * 86400
+    assert kind_filings.unread(C.KIND, today) is None
+
+    own = {"major": [], "others": [], "major_total": 40.0, "float": 50.0}
+    assert [s["status"] for s in G.signals("000020", None, own)] == ["ok"]
+    for day in ("2026-05-01", None):
+        assert G.signals("000020", None, own | {"unread": day})[0]["status"] == "unknown"

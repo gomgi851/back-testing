@@ -205,7 +205,8 @@ def test_risk_scope(monkeypatch):
     own = {"major": [], "others": [], "major_total": 75.0, "float": 25.0}
     r = S._risk("999990", {"999990": own}, {})
     assert r["scope"] == "float" and [w["key"] for w in r["warnings"]] == ["float"]
-    assert S._risk("999980", {}, {}) == {"scope": "pending", "group": None, "warnings": []}
+    assert not r["unread"] and S._risk("999990", {"999990": own | {"unread": None}}, {})["unread"]
+    assert S._risk("999980", {}, {}) == {"scope": "pending", "group": None, "warnings": [], "unread": True}
 
 
 def test_dividend_listed_a_year_late():

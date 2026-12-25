@@ -541,7 +541,7 @@ export type SplitCase = {
   chart: { dates: string[]; holder: number[]; kospi: number[] }
 }
 
-export type RiskSignal = { key: string; title: string; status: 'ok' | 'warn'; value: string; why: string }
+export type RiskSignal = { key: string; title: string; status: 'ok' | 'warn' | 'unknown'; value: string; why: string }
 export type KrRisk = { symbol: string; group: string | null; group_name: string | null; signals: RiskSignal[] }
 
 async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
@@ -575,7 +575,8 @@ export type ScreenCompany = {
   own_under: number | null
   own_checking: boolean
   /** scope: which checks were possible. group: all; float: only the free float and deals about the largest shareholder's stake */
-  risk: { scope: 'group' | 'float' | 'pending'; group: string | null; warnings: { key: string; title: string; value: string }[] }
+  /** unread: filings about the largest shareholder could not all be read */
+  risk: { scope: 'group' | 'float' | 'pending'; unread: boolean; group: string | null; warnings: { key: string; title: string; value: string }[] }
 }
 export type KrScreen =
   | { status: 'loading'; done: number; total: number; step: string; error: string | null }

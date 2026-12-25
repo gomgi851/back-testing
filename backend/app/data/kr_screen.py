@@ -164,9 +164,9 @@ def _risk(code: str, owners: dict[str, dict], structures: dict[str, dict | None]
     structure = structures.get(group) if group else None
     own = owners.get(code)
     if not own and not structure:
-        return {"scope": "pending", "group": group, "warnings": []}
+        return {"scope": "pending", "group": group, "warnings": [], "unread": True}
     found = groups.signals(code, structure, own)
-    return {"scope": "group" if structure else "float", "group": group,
+    return {"scope": "group" if structure else "float", "group": group, "unread": any(s["status"] == "unknown" for s in found),
             "warnings": [{k: s[k] for k in ("key", "title", "value")} for s in found if s["status"] == "warn"]}
 
 
@@ -277,6 +277,7 @@ def _build(today: date, repricing: bool) -> tuple[dict, bool]:
     for r in data["dividends"]:
         returns.setdefault(r["kcode"], {}).setdefault(r["year"], [0.0, 0.0])[1] += r["total"]
     tables = {c: groups.corrected(c, b["data"]) for c, b in owners.items()}
+    asking = asking or groups.collecting()  # warnings from filings may be on their way
     held = _held()
     companies = [company(u, fin.get(u["code"]), {y: tuple(v) for y, v in returns.get(u["code"][:5], {}).items()}, today,
                          listed.get(u["code"]), held.get(u["code"]))
