@@ -276,7 +276,7 @@ def _build(today: date, repricing: bool) -> tuple[dict, bool]:
         returns.setdefault(r["kcode"], {}).setdefault(int(r["date"][:4]), [0.0, 0.0])[0] += r["amount"]
     for r in data["dividends"]:
         returns.setdefault(r["kcode"], {}).setdefault(r["year"], [0.0, 0.0])[1] += r["total"]
-    tables = {c: b["data"] for c, b in owners.items()}
+    tables = {c: groups.corrected(c, b["data"]) for c, b in owners.items()}
     held = _held()
     companies = [company(u, fin.get(u["code"]), {y: tuple(v) for y, v in returns.get(u["code"][:5], {}).items()}, today,
                          listed.get(u["code"]), held.get(u["code"]))

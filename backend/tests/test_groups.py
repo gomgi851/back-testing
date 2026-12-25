@@ -222,20 +222,3 @@ def test_airline_merger_owner_name():
               "298690": {"major": [_h("아시아나항공", 58.4)], "others": [], "major_total": 58.4, "float": 41.6}}
     d = G.analyze("hanjin", market, owners)
     assert next(c for c in d["companies"] if c["code"] == "298690")["parent"] == "003490"
-
-
-def test_filed_change_of_largest_shareholder():
-    stale = {"major": [_h("호반건설", 11.5), _h("호반", 0.15)], "others": [_h("조원태", 5.79), _h("김현모", 2.27), _h("국민연금공단", 5.05)],
-             "major_total": 20.71, "float": 79.29}
-    own = G._with_new_major("180640", stale)
-    assert own["major"][0]["name"] == "조원태" and own["major_total"] == 21.07 and own["float"] == 78.93
-    assert sum(h["pct"] for h in own["major"]) == pytest.approx(21.07, abs=0.02)
-    assert [h["name"] for h in own["others"]] == ["호반건설", "호반", "국민연금공단"]  # nobody twice
-    assert stale["major"][0]["name"] == "호반건설"  # the cached table is not touched
-    d = G.analyze("hanjin", {"180640": {"name": "한진칼", "cap": 100.0}}, {"180640": own})
-    assert d["head"] == "조원태" and d["companies"][0]["person"] == pytest.approx(13.86)
-    # the source is used again once it shows the new side, or a larger stake of the old one
-    for newer in (stale | {"major": [_h("조원태", 6.28)], "major_total": 21.07}, stale | {"major_total": 21.5}):
-        assert G._with_new_major("180640", newer) is newer
-    assert G._with_new_major("005930", stale) is stale
-    assert G._kind("호반") == "company"

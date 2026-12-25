@@ -30,12 +30,13 @@ import re
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date
 
 import lxml.html
 import numpy as np
 
 from .. import db
-from . import refresh
+from . import kr_owner, refresh
 from .kr_returns import NAVER_API, _http, _num
 
 log = logging.getLogger(__name__)
@@ -218,15 +219,6 @@ UNLISTED_ALIASES = {"에이치디현대사이트솔루션": "HD현대사이트�
 _NOT_PEOPLE = {"씨케이", "에이치씨", "호반"}  # company names that look like a person's
 _FOUNDATION = ("재단", "학원", "장학", "대학", "복지", "문화", "학술원")
 
-# A change of the largest shareholder that the source has not picked up: {code: (first holder in the
-# source's old table, [(name, shares, %) of the new side], its total %)}. From the filing of 2026-12-11.
-NEW_MAJOR = {
-    "180640": ("호반건설", [
-        ("조원태", 4191745, 6.28), ("조현민", 3839470, 5.75), ("대한항공 자가보험", 1516129, 2.27), ("정석인하학원", 1337479, 2.0),
-        ("이명희", 1218712, 1.83), ("대한항공사우회", 725578, 1.09), ("정석물류학술재단", 680025, 1.02),
-        ("한진칼 사내근로복지기금", 440044, 0.66), ("일우재단", 107461, 0.16)], 21.07),
-}
-
 
 # ------------------------------------------------------------------------------ fetch & parse
 
@@ -301,18 +293,30 @@ _wise = threading.Semaphore(3)  # at most 3 requests at a time to the source
 
 
 def ownership(code: str) -> dict:
-    return _with_new_major(code, _through_cache(f"own:{code}", OWN_TTL, lambda: _fetch_ownership(code)))
+    return corrected(code, _through_cache(f"own:{code}", OWN_TTL, lambda: _fetch_ownership(code)))
 
 
-def _with_new_major(code: str, own: dict) -> dict:
-    """The table with the filed new largest shareholder, until the source shows it or a larger stake of the old one."""
-    old, side, total = NEW_MAJOR.get(code, (None, [], 0.0))
-    if not own["major"] or own["major"][0]["name"] != old or (own["major_total"] or 0) >= total:
-        return own
-    names = {name for name, _, _ in side} | {"김현모"}  # the source lists the insurance fund under this name
-    return {"major": [{"name": n, "shares": float(s), "pct": p, "date": "26/12/10"} for n, s, p in side],
-            "others": own["major"] + [h for h in own["others"] if h["name"] not in names],
-            "major_total": total, "float": round(100 - total, 2)}
+def corrected(code: str, own: dict) -> dict:
+    """The table with a change of the largest shareholder that it may not show yet."""
+    return kr_owner.apply(own, kr_owner.change(code), date.today())
+
+
+def _collect_changes(codes5: set[str]) -> None:
+    global _generation
+    try:
+        kr_owner.collect(codes5)
+    finally:
+        with _generation_lock:
+            _generation += 1
+
+
+def renew_changes() -> None:
+    """Look for new filings about the companies whose table is stored."""
+    with db.connect() as conn:
+        rows = conn.execute("SELECT k FROM kv WHERE k >= 'own:' AND k < 'own;'").fetchall()
+    codes5 = {k[4:9] for k, in rows}
+    if codes5 and kr_owner.due(codes5):
+        refresh.background("largest shareholders", lambda: _collect_changes(codes5))
 
 
 def renew_ownership(code: str) -> None:
@@ -562,6 +566,7 @@ def _renew(group: str) -> dict:
 
 def warm() -> None:
     """Compute every group again, which also renews sources past their age."""
+    renew_changes()
     for g in GROUPS:
         try:
             _renew(g)
@@ -685,6 +690,9 @@ def signals(code: str, structure: dict | None, own: dict | None) -> list[dict]:
         if loops:
             add("loop", "순환출자", True, " → ".join(names[c] for c in loops[0] + loops[0][:1]),
                 "계열사끼리 고리 모양으로 지분을 갖고 있어, 적은 지분으로 그룹 전체를 지배하는 구조예요.")
+    if own and (new := own.get("change")):
+        add("owner", "최대주주 변경", False, f"{new['date']} · {new['old']} → {new['new']}",
+            "최대주주가 바뀌면 배당이나 투자 방침도 달라질 수 있어요. 경영권 매각 말고도 합병, 증여, 지분 매매로 바뀔 수 있어요.")
     if own and own.get("float") is not None:
         add("float", "유동주식 비율", own["float"] < 30, f"{own['float']:.1f}%",
             "시장에서 실제로 거래되는 주식이 적으면 일반주주의 목소리가 작고 주가 변동도 커지기 쉬워요.")
