@@ -377,12 +377,18 @@ def results(periods: list[dict], returns: dict[int, tuple[float, float]], filed:
     return out
 
 
-def gap(target: dict, years: list[dict]) -> float | None:
-    """Latest result less the lower end of the target; None where the two do not compare."""
-    if target["basis"] or target["limit"] in ("이내", "이하") or not years:
+def gap(target: dict, years: list[dict], pbr: float | None = None) -> float | None:
+    """Latest result (for PBR: today's) less the lower end of the target; None where the two do not compare."""
+    if target["basis"] or target["limit"] in ("이내", "이하"):
         return None
-    actual = years[-1].get(target["metric"])
+    actual = pbr if target["metric"] == "pbr" else years[-1].get(target["metric"]) if years else None
     return None if actual is None else actual - target["low"]
+
+
+def price_to_book(price: float | None, fin: dict | None) -> float | None:
+    """Today's price over the book value per share of the last quarter, as in the screener."""
+    bps = ((fin or {}).get("recent") or {}).get("bps")
+    return price / bps if price and bps and bps > 0 else None
 
 
 def cancelled_since(day: str, company: dict | None, known: bool) -> dict | None:
@@ -444,14 +450,14 @@ def _all() -> dict:
         periods = kr_screen._reported((fin.get(u["code"]) or {}).get("years") or [], today)
         years = results(periods if kr_screen._yearly(periods) else [], {y: tuple(v) for y, v in returns.get(k, {}).items()}, ratios.get(k))
         out = {"code": u["code"], "symbol": kr_cancel._symbol(u), "name": u["name"], "market": u["market"],
-               "market_cap": u["market_cap"], "years": years, "pending": k in unread or not state["complete"]}
+               "market_cap": u["market_cap"], "years": years, "pbr": price_to_book(u.get("price"), fin.get(u["code"])), "pending": k in unread or not state["complete"]}
         if said:
-            said["targets"] = [t | {"gap": gap(t, years)} for t in said["targets"]]
+            said["targets"] = [t | {"gap": gap(t, years, out["pbr"])} for t in said["targets"]]
             if said["cancel"]:
                 said["cancel"]["after"] = cancelled_since(said["cancel"]["since"], decisions.get(u["code"]), known)
         companies.append(out | (said or {"filing": None, "high_dividend": None, "targets": [], "cancel": None}))
     out = {"status": "ready", "refreshing": bool(state["years"] or state["todo"]) and not failing, "paused": failing,
-           "left": len(state["unread"]), "none": len(universe) - len(companies) if state["complete"] else None, "companies": companies, "filings": filings, "complete": state["complete"], "covered": {u["code"] for u in universe}}
+           "left": len(state["unread"]), "none": len(universe) - len(companies) if state["complete"] else None, "priced_at": kr_returns.stored_at("universe"), "companies": companies, "filings": filings, "complete": state["complete"], "covered": {u["code"] for u in universe}}
     settled = state["complete"] and not state["unread"] and known and not cancelled["left"]
     _memo = (time.time() + (120 if settled else 20), out)
     return out

@@ -165,7 +165,8 @@ def payment_history(df: pd.DataFrame) -> list[dict]:
     close = df["close"].to_numpy(dtype=float)
     divs = df["dividend"].to_numpy(dtype=float)
     idx = np.flatnonzero(divs > 0)
-    flags = flag_payments(divs[idx])
+    flags = flag_payments(divs[idx], df.index[idx])
+    regular = regular_part(df.index[idx], divs[idx], flags)
     for k in range(len(idx) - 1, -1, -1):
         i = idx[k]
         prev = close[i - 1] if i > 0 else close[i]
@@ -175,7 +176,9 @@ def payment_history(df: pd.DataFrame) -> list[dict]:
                 "dps": round(float(divs[i] * after[i]), 6),
                 "dps_adj": round(float(divs[i]), 6),
                 "yield": float(divs[i] / prev) if prev > 0 else None,  # this payment vs the prior close
-                **flags[k],
+                "regular": round(float(regular[k]), 6),
+                "ratio": flags[k]["ratio"],
+                "flag": flags[k]["flag"],
             }
         )
     return out
@@ -185,23 +188,65 @@ SPECIAL_RATIO = 1.5  # this many times the usual payment → probably a special 
 OUTLIER_RATIO = 5.0  # this many times → special or a data error; check before trusting it
 
 
-def flag_payments(amounts: np.ndarray) -> list[dict]:
+def _alike(a: float, b: float) -> bool:
+    return a < b * SPECIAL_RATIO and b < a * SPECIAL_RATIO
+
+
+def _settled(i: int, amounts: np.ndarray, dates: pd.DatetimeIndex) -> bool:
+    """Whether a large payment is the new or the seasonal normal: a like one a year before or after, or a
+    level that held (three in a row, or two up to now). A repeat within days is a doubled record."""
+    days = (dates - dates[i]).days
+    if i and days[i - 1] > -20 and _alike(amounts[i - 1], amounts[i]):
+        return False
+    if any(330 <= abs(d) <= 400 and _alike(a, amounts[i]) for d, a in zip(days, amounts)):
+        return True
+    run = {}
+    for step in (-1, 1):
+        j, run[step] = i, 0
+        while 0 <= j + step < len(amounts) and _alike(amounts[j], amounts[j + step]) and abs(days[j + step] - days[j]) >= 20:
+            j += step
+            run[step] += 1
+        end = j
+    return sum(run.values()) >= 2 or (sum(run.values()) == 1 and end == len(amounts) - 1)
+
+
+def flag_payments(amounts: np.ndarray, dates: pd.DatetimeIndex) -> list[dict]:
     """Compare each payment (chronological, split-adjusted) with the median of its neighbours
-    (up to 8 before, 4 after). Returns ``{"ratio", "flag"}`` per payment, where flag is
-    ``"special"``, ``"outlier"`` or None (also None with fewer than 3 neighbours)."""
+    (up to 8 before, 4 after). Returns ``{"ratio", "flag", "usual"}`` per payment, where flag is
+    ``"special"``, ``"outlier"`` or None (also None with fewer than 3 neighbours, and for a level that
+    held or comes back every year) and ``usual`` is that median."""
     out = []
     n = len(amounts)
     for i in range(n):
         near = np.r_[amounts[max(0, i - 8):i], amounts[i + 1:i + 5]]
         if len(near) < 3:
-            out.append({"ratio": None, "flag": None})
+            out.append({"ratio": None, "flag": None, "usual": None})
             continue
         base = float(np.median(near))
         ratio = float(amounts[i] / base) if base > 0 else None
         flag = None
-        if ratio is not None and ratio >= OUTLIER_RATIO:
-            flag = "outlier"
-        elif ratio is not None and ratio >= SPECIAL_RATIO:
-            flag = "special"
-        out.append({"ratio": round(ratio, 3) if ratio is not None else None, "flag": flag})
+        if ratio is not None and ratio >= SPECIAL_RATIO and not _settled(i, amounts, dates):
+            flag = "outlier" if ratio >= OUTLIER_RATIO else "special"
+        out.append({"ratio": round(ratio, 3) if ratio is not None else None, "flag": flag, "usual": base})
+    return out
+
+
+def regular_part(dates: pd.DatetimeIndex, amounts: np.ndarray, flags: list[dict]) -> np.ndarray:
+    """What of each payment (chronological) can be expected again. A flagged one counts with the usual
+    amount when it stands in the place of a regular payment, and not at all when it came on top of one:
+    closer to a regular one than the regular ones around it are to each other."""
+    out = np.array(amounts, dtype=float)
+    plain = dates[[f["flag"] is None for f in flags]]
+    taken = list(plain)
+    for i, f in enumerate(flags):
+        if f["flag"] is None:
+            continue
+        away = np.array((plain - dates[i]).days)
+        gaps = np.diff(away[np.abs(away) <= 400])
+        # at most 75 days: a company may just have gone from one payment a year to four
+        close = min(75.0, float(np.median(gaps)) * 0.6) if len(gaps) else 45.0
+        extra = any(abs((d - dates[i]).days) < close for d in taken)
+        out[i] = 0.0 if extra else f["usual"]
+        if not extra:
+            taken.append(dates[i])
     return out

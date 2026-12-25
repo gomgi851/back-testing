@@ -231,6 +231,8 @@ export type DividendPayment = {
   date: string
   dps: number
   dps_adj: number
+  /** the part of ``dps_adj`` that can be expected again: without special dividends */
+  regular: number
   yield: number | null
   /** this payment ÷ the median of nearby payments */
   ratio: number | null
@@ -694,6 +696,8 @@ export type PlanCompany = {
   market: KrMarket
   market_cap: number
   years: PlanYear[]
+  /** today's price over the last quarter's book value */
+  pbr: number | null
   pending: boolean
   filing: PlanRef | null
   /** what the company says about itself; null in older forms */
@@ -708,7 +712,7 @@ export type PlanCompany = {
 }
 export type KrValueup =
   | { status: 'loading'; error: string | null }
-  | { status: 'ready'; refreshing: boolean; paused: boolean; left: number; none: number | null; companies: PlanCompany[] }
+  | { status: 'ready'; refreshing: boolean; paused: boolean; left: number; none: number | null; priced_at: number | null; companies: PlanCompany[] }
 export type KrValueupOne = { status: 'loading'; error: string | null } 
   | { status: 'ready'; refreshing: boolean; /** every list was read */ complete: boolean; /** among the companies we look at */ covered: boolean; company: PlanCompany | null }
 export const fetchKrValueup = (signal?: AbortSignal) => getJson<KrValueup>('/api/kr-valueup', signal)

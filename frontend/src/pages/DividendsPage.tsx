@@ -19,6 +19,7 @@ export default function DividendsPage({ active, t }: { active: boolean; t: Chart
   const [error, setError] = useState<string | null>(null)
   const [sel, setSel] = useState('')
   const [amount, setAmount] = useState('10000000')
+  const [skipFlagged, setSkipFlagged] = useState(true)
   useEffect(() => {
     if (added) setSel(added)
   }, [added])
@@ -44,6 +45,7 @@ export default function DividendsPage({ active, t }: { active: boolean; t: Chart
   const rows = symbols.map((s) => data[s]).filter(Boolean) as StockDividends[]
   const name = (s: string) => data[s]?.name ?? names[s] ?? s.replace(/\.(KS|KQ)$/, '')
   const cur = rows.find((x) => x.symbol === sel && x.profile) ?? rows.find((x) => x.profile?.pays_dividends)
+  const flagged = rows.reduce((a, x) => a + recentPayments(x).filter((h) => h.flag).length, 0)
   const invest = Number(amount.replace(/,/g, '')) || 0
 
   return (
@@ -72,18 +74,26 @@ export default function DividendsPage({ active, t }: { active: boolean; t: Chart
         <Panel
           title="비교"
           aside={
-            <label className="calc">
-              투자금
-              <input
-                inputMode="numeric"
-                value={Number(amount || 0).toLocaleString('ko-KR')}
-                onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, ''))}
-                aria-label="투자금"
-              />
-              원
-            </label>
+            <span className="rank-tools">
+              {flagged > 0 && (
+                <label className="check" title="평소의 1.5배 이상인 지급(특별배당·데이터 오류 의심)">
+                  <input type="checkbox" checked={skipFlagged} onChange={(e) => setSkipFlagged(e.target.checked)} />
+                  특별배당 {flagged}건 제외
+                </label>
+              )}
+              <label className="calc">
+                투자금
+                <input
+                  inputMode="numeric"
+                  value={Number(amount || 0).toLocaleString('ko-KR')}
+                  onChange={(e) => setAmount(e.target.value.replace(/[^0-9]/g, ''))}
+                  aria-label="투자금"
+                />
+                원
+              </label>
+            </span>
           }
-          note="최근 12개월 주당 배당 ÷ 현재 주가로 배당수익률을 계산해요(분할·병합 반영, 현재 주식 기준). 예상 연 배당은 투자금 × 현재 배당수익률(세전)이며, 특별배당이 있던 해는 수익률·성장률이 튈 수 있어요."
+          note="최근 12개월 주당 배당 ÷ 현재 주가로 배당수익률을 계산해요(분할·병합 반영, 현재 주식 기준). 예상 연 배당은 투자금 × 배당수익률(세전)이에요. 특별배당은 평소보다 1.5배 이상 큰 지급이고, 오른 뒤 유지되거나 해마다 같은 때 나오는 큰 배당은 들어가지 않아요. 제외하면 정기 배당과 함께 준 것은 평소 금액으로 바꾸고, 따로 준 것은 빼요. 아래 캘린더에도 똑같이 적용돼요. 5년 평균과 성장률에는 특별배당이 들어 있어요."
         >
           <div className="table-wrap">
             <table className="tbl div-stock-tbl clickable">
@@ -116,6 +126,8 @@ export default function DividendsPage({ active, t }: { active: boolean; t: Chart
                     )
                   const p = x.profile
                   const c = (x.currency ?? 'USD') as Currency
+                  const dps = recentPayments(x).reduce((a, h) => a + (skipFlagged ? h.regular : h.dps_adj), 0)
+                  const dy = x.last_close ? dps / x.last_close : null
                   return (
                     <tr
                       key={s}
@@ -144,10 +156,10 @@ export default function DividendsPage({ active, t }: { active: boolean; t: Chart
                           <td>
                             <span className="freq">{p.frequency}</span>
                           </td>
-                          <td>{fmtLocal(p.ttm_dps, c, true)}</td>
+                          <td>{fmtLocal(dps, c, true)}</td>
                           <td className="em">
-                            {pct2(p.current_yield)}
-                            {recentFlagged(x) && (
+                            {pct2(dy)}
+                            {!skipFlagged && recentFlagged(x) && (
                               <small className="flag-warn" title="최근 12개월에 평소보다 큰 지급(특별배당 또는 데이터 오류)이 있어 수익률이 부풀려졌을 수 있어요.">
                                 {' '}
                                 ⚠
@@ -162,7 +174,7 @@ export default function DividendsPage({ active, t }: { active: boolean; t: Chart
                             {p.cuts_10y > 0 && <small className="cut"> 삭감 {p.cuts_10y}회/10년</small>}
                           </td>
                           <td>{x.history?.[0]?.date ?? '–'}</td>
-                          <td className="em">{p.current_yield != null ? moneyKo(invest * p.current_yield, 'KRW') : '–'}</td>
+                          <td className="em">{dy != null ? moneyKo(invest * dy, 'KRW') : '–'}</td>
                         </>
                       )}
                     </tr>
@@ -174,7 +186,7 @@ export default function DividendsPage({ active, t }: { active: boolean; t: Chart
         </Panel>
       )}
 
-      {rows.some((x) => x.profile?.pays_dividends) && <DividendCalendar rows={rows} invest={invest} t={t} />}
+      {rows.some((x) => x.profile?.pays_dividends) && <DividendCalendar rows={rows} invest={invest} skipFlagged={skipFlagged} t={t} />}
 
       {cur?.profile && <StockDetail x={cur} t={t} />}
     </div>
@@ -262,20 +274,14 @@ function StockDetail({ x, t }: { x: StockDividends; t: ChartTheme }) {
 }
 
 /** Expected dividend income per month if the amount is split equally across the stocks. */
-function DividendCalendar({ rows, invest, t }: { rows: StockDividends[]; invest: number; t: ChartTheme }) {
-  const [skipFlagged, setSkipFlagged] = useState(true)
+function DividendCalendar({ rows, invest, skipFlagged, t }: { rows: StockDividends[]; invest: number; skipFlagged: boolean; t: ChartTheme }) {
   const { series, total, paying, months } = useMemo(() => {
     const valid = rows.filter((x) => x.profile && x.last_close && x.last_date)
     const each = valid.length ? invest / valid.length : 0
     const list = valid.map((x) => {
-      const cutoff = new Date(x.last_date!)
-      cutoff.setFullYear(cutoff.getFullYear() - 1)
       const values = Array(12).fill(0) as number[]
-      for (const h of x.history ?? []) {
-        const d = new Date(h.date)
-        if (d <= cutoff) break // newest first
-        if (skipFlagged && h.flag) continue
-        values[d.getMonth()] += (each * h.dps_adj) / x.last_close!
+      for (const h of recentPayments(x)) {
+        values[new Date(h.date).getMonth()] += (each * (skipFlagged ? h.regular : h.dps_adj)) / x.last_close!
       }
       return { name: x.name, values }
     })
@@ -287,26 +293,13 @@ function DividendCalendar({ rows, invest, t }: { rows: StockDividends[]; invest:
     const months = Array.from({ length: 12 }, (_, i) => series.reduce((a, s) => a + s.values[i], 0))
     return { series, total: months.reduce((a, v) => a + v, 0), paying: months.filter((v) => v > 0).length, months }
   }, [rows, invest, skipFlagged])
-  const flaggedCount = useMemo(() => rows.reduce((a, x) => a + recentPayments(x).filter((h) => h.flag).length, 0), [rows])
   const option = useMemo(() => dividendCalendarOption(series, t), [series, t])
   const best = months.indexOf(Math.max(...months))
 
   return (
     <Panel
       title="월별 배당 캘린더"
-      aside={
-        <span className="rank-tools">
-          <span className="panel-aside">
-            {moneyKo(invest, 'KRW')} 균등 투자
-          </span>
-          {flaggedCount > 0 && (
-            <label className="check" title="평소의 1.5배 이상인 지급(특별배당·데이터 오류 의심)">
-              <input type="checkbox" checked={skipFlagged} onChange={(e) => setSkipFlagged(e.target.checked)} />
-              특별배당 {flaggedCount}건 제외
-            </label>
-          )}
-        </span>
-      }
+      aside={<span className="panel-aside">{moneyKo(invest, 'KRW')} 균등 투자</span>}
       note="최근 12개월 실제 지급 기록(배당락일이 속한 달)을 현재 주가로 환산한 세전 예상치예요. 실제 입금은 보통 배당락 후 2주~2달 뒤이고, 미국 주식은 환율 영향을 받습니다."
     >
       <div className="cal-summary">

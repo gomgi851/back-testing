@@ -5,11 +5,12 @@ import { pct, pct2 } from '../format'
 import { navigate, onNavigate, pageOf } from '../router'
 
 type Ratio = Exclude<PlanMetric, 'pbr'>
-type View = Ratio | 'cancel' | 'all'
+type View = PlanMetric | 'cancel' | 'all'
 const VIEWS: [View, string][] = [
   ['roe', 'ROE'],
   ['payout', '배당성향'],
   ['return', '주주환원율'],
+  ['pbr', 'PBR'],
   ['cancel', '자사주 소각'],
   ['all', '전체 공시'],
 ]
@@ -37,6 +38,7 @@ export function targetText(t: PlanTarget): string {
   const [unit, show] = t.metric === 'pbr' ? ['배', (v: number) => `${v}`] : ['%', plain]
   return `${show(t.low)}${t.high > t.low ? `~${show(t.high)}` : ''}${unit}${t.limit ? ` ${t.limit}` : ''}`
 }
+export const times = (v: number | null) => (v == null ? '–' : `${v.toFixed(2)}배`)
 const point = (v: number) => `${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}%p`
 
 /** Results of the last years as dots, the latest one brightest, against the target. */
@@ -110,21 +112,22 @@ export default function ValueupPage({ active }: { active: boolean }) {
   const ready = data?.status === 'ready' ? data : null
   const q = query.trim().toLowerCase()
   const found = useMemo(() => (ready?.companies ?? []).filter((c) => !q || c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q)), [ready, q])
-  const ratio = view === 'cancel' || view === 'all' ? null : view
+  const aim = view === 'cancel' || view === 'all' ? null : view
+  const ratio = aim === 'pbr' ? null : aim
   const rows = useMemo(() => {
     const list = found.flatMap<{ c: PlanCompany; t: PlanTarget | null }>((c) =>
-      ratio ? c.targets.filter((t) => t.metric === ratio).map((t) => ({ c, t })) : view === 'cancel' && !c.cancel ? [] : [{ c, t: null }],
+      aim ? c.targets.filter((t) => t.metric === aim).map((t) => ({ c, t })) : view === 'cancel' && !c.cancel ? [] : [{ c, t: null }],
     )
-    if (!ratio) return list.sort((a, b) => day(b.c, view).localeCompare(day(a.c, view)))
+    if (!aim) return list.sort((a, b) => day(b.c, view).localeCompare(day(a.c, view)))
     const value = ({ c, t }: { c: PlanCompany; t: PlanTarget | null }) =>
-      sort === 'gap' ? t!.gap : sort === 'target' ? -t!.low : sort === 'year' ? t!.year : sort === 'recent' ? neg(latest(c, ratio)) : -Number(t!.filing.day.replaceAll('-', ''))
+      sort === 'gap' ? t!.gap : sort === 'target' ? -t!.low : sort === 'year' ? t!.year : sort === 'recent' ? neg(ratio ? latest(c, ratio) : c.pbr) : -Number(t!.filing.day.replaceAll('-', ''))
     return list.sort((a, b) => {
       const x = value(a)
       const y = value(b)
       if (x == null || y == null) return Number(x == null) - Number(y == null)
       return x - y
     })
-  }, [found, view, ratio, sort])
+  }, [found, view, aim, ratio, sort])
 
   // the years most companies report; another one is named in the cell
   const heads = useMemo(() => {
@@ -133,7 +136,7 @@ export default function ValueupPage({ active }: { active: boolean }) {
     return [...n].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([y]) => y).sort()
   }, [ready])
 
-  const columns = ratio ? 9 : 5
+  const columns = ratio ? 9 : aim ? 6 : 5
   const head = (k: SortKey, label: string, up = false) => (
     <th scope="col" aria-sort={sort !== k ? 'none' : up ? 'ascending' : 'descending'}>
       <button type="button" className={`sort-btn ${sort === k ? 'on' : ''}`} onClick={() => setCfg({ v: view, sort: k })}>
@@ -179,10 +182,10 @@ export default function ValueupPage({ active }: { active: boolean }) {
               {ready.left > 0 && `, ${ready.left.toLocaleString()}건 ${ready.refreshing ? '읽는 중' : '남음'}`}
             </span>
           }
-          note="KIND의 기업가치 제고 계획 공시 본문에서 숫자로 적힌 목표를 자동으로 읽었어요. 뜻이 분명하지 않은 문장과 첨부 파일에만 있는 목표는 빠지니, 행을 열어 원문을 함께 보세요. 새 계획이 나오면 옛 목표는 쓰지 않고, 이행현황이나 고배당 재공시에 없는 목표는 직전 계획에서 가져와요. 실적은 연결 지배주주 기준 사업연도 값이에요. 배당성향은 배당 ÷ 순이익, 주주환원율은 (배당 + 자사주 매입) ÷ 순이익이라 소각액으로 세는 회사와 다를 수 있어요. 차이는 최근 실적 − 목표(범위면 낮은 쪽)이고, 별도·조정 이익·여러 해 평균처럼 기준이 다른 목표는 계산하지 않아요. 목표 시점이 아직 오지 않은 경우가 많아 달성 여부를 뜻하지 않아요. 소각 결정은 계획을 공시하기 30일 전부터 세요. 고배당기업 여부는 회사가 스스로 판단해 신고한 값이에요."
+          note="KIND의 기업가치 제고 계획 공시 본문에서 숫자로 적힌 목표를 자동으로 읽었어요. 뜻이 분명하지 않은 문장과 첨부 파일에만 있는 목표는 빠지니, 행을 열어 원문을 함께 보세요. 새 계획이 나오면 옛 목표는 쓰지 않고, 이행현황이나 고배당 재공시에 없는 목표는 직전 계획에서 가져와요. 실적은 연결 지배주주 기준 사업연도 값이에요. 배당성향은 배당 ÷ 순이익, 주주환원율은 (배당 + 자사주 매입) ÷ 순이익이라 소각액으로 세는 회사와 다를 수 있어요. 차이는 최근 실적 − 목표(범위면 낮은 쪽)이고, 별도·조정 이익·여러 해 평균처럼 기준이 다른 목표는 계산하지 않아요. 현재 PBR은 현재 주가 ÷ 최근 분기 주당순자산이에요. 목표 시점이 아직 오지 않은 경우가 많아 달성 여부를 뜻하지 않아요. 소각 결정은 계획을 공시하기 30일 전부터 세요. 고배당기업 여부는 회사가 스스로 판단해 신고한 값이에요."
         >
           <div className="table-wrap">
-            <table className={`tbl clickable cancel-tbl plan-tbl ${ratio ? '' : 'words'}`}>
+            <table className={`tbl clickable cancel-tbl plan-tbl ${aim ? '' : 'words'}`}>
               <thead>
                 <tr>
                   <th scope="col">회사</th>
@@ -197,6 +200,14 @@ export default function ValueupPage({ active }: { active: boolean }) {
                         <span>0%</span>
                         <span>{SCALE[ratio] * 100}%</span>
                       </th>
+                      {head('gap', '차이', true)}
+                      {head('day', '공시일')}
+                    </>
+                  ) : aim ? (
+                    <>
+                      {head('target', '목표')}
+                      {head('year', '시점', true)}
+                      {head('recent', '현재 PBR')}
                       {head('gap', '차이', true)}
                       {head('day', '공시일')}
                     </>
@@ -251,6 +262,14 @@ export default function ValueupPage({ active }: { active: boolean }) {
                               <Strip t={t} years={c.years} />
                             </td>
                             <td>{t.basis ? <span className="flag-warn">{t.basis}</span> : t.gap == null ? '–' : point(t.gap)}</td>
+                            <td>{t.filing.day}</td>
+                          </>
+                        ) : t ? (
+                          <>
+                            <td className="em">{targetText(t)}</td>
+                            <td>{t.year ?? '–'}</td>
+                            <td>{times(c.pbr)}</td>
+                            <td>{t.basis ? <span className="flag-warn">{t.basis}</span> : t.gap == null ? '–' : `${t.gap > 0 ? '+' : ''}${t.gap.toFixed(2)}배`}</td>
                             <td>{t.filing.day}</td>
                           </>
                         ) : view === 'cancel' && c.cancel ? (

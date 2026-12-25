@@ -28,7 +28,7 @@ import { moneyShort, pct, pct2 } from '../format'
 import { navigate, onNavigate, sendToBacktest } from '../router'
 import type { ChartTheme } from '../theme'
 import { Decisions } from './CancelPage'
-import { PlanText, kindUrl, targetText } from './ValueupPage'
+import { PlanText, kindUrl, targetText, times as pbrText } from './ValueupPage'
 import './stock.css'
 
 const STORE = 'backtest.stock.v1'
@@ -523,6 +523,7 @@ function Promised({ data }: { data: KrValueupOne | null }) {
                     {years.map((y) => (
                       <th key={y.year} scope="col">{y.year}</th>
                     ))}
+                    {aims.some((a) => a.metric === 'pbr') && <th scope="col">현재</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -537,6 +538,7 @@ function Promised({ data }: { data: KrValueupOne | null }) {
                       {years.map((y) => (
                         <td key={y.year}>{t.metric === 'pbr' ? '–' : t.metric !== 'roe' && y.loss ? '적자' : pct(y[t.metric])}</td>
                       ))}
+                      {aims.some((a) => a.metric === 'pbr') && <td>{t.metric === 'pbr' ? pbrText(c.pbr) : '–'}</td>}
                     </tr>
                   ))}
                 </tbody>

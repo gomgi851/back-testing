@@ -301,10 +301,34 @@ def test_flag_special_and_outlier_payments():
     from app.engine.dividends import flag_payments
 
     a = np.array([361, 361, 361, 361, 363, 365, 367, 370, 566, 372, 374, 4601], dtype=float)
-    f = flag_payments(a)
+    f = flag_payments(a, pd.date_range("2023-12-29", periods=12, freq="91D"))
     assert [x["flag"] for x in f] == [None] * 8 + ["special", None, None, "outlier"]
     assert abs(f[-1]["ratio"] - 4601 / 368.5) < 0.01  # median of the 8 before
-    assert flag_payments(np.array([1.0, 5.0]))[1]["flag"] is None  # too little history to judge
+    assert flag_payments(np.array([1.0, 5.0]), pd.DatetimeIndex(["2025-01-02", "2025-04-02"]))[1]["flag"] is None  # too little history to judge
+    raised = flag_payments(np.array([1100, 1150, 1000, 3000, 3500, 5600, 6500, 6800], dtype=float), pd.date_range("2018-12-28", periods=8, freq="365D"))
+    assert [x["flag"] for x in raised][-2:] == [None, None]
+
+
+def test_regular_part_of_special_dividends():
+    from app.engine.dividends import flag_payments, regular_part
+
+    def regular(dates, amounts):
+        a = np.array(amounts, dtype=float)
+        return regular_part(pd.DatetimeIndex(dates), a, flag_payments(a, pd.DatetimeIndex(dates)))
+    q = [d for y in (2023, 2024, 2025) for d in (f"{y}-03-30", f"{y}-06-29", f"{y}-09-29", f"{y}-12-29")]
+    # paid together with the regular dividend, and on top of the regular ones
+    assert regular(q, [10] * 11 + [40])[-1] == pytest.approx(10)
+    assert regular(q + ["2026-01-20"], [10] * 12 + [40])[-1] == 0
+    assert list(regular(q, [10] * 12)) == [10] * 12
+    # two in a row that fall back, and a doubled record, are no new level
+    assert list(regular(q, [10] * 9 + [90, 90, 10])[-3:]) == [10, 10, 10]
+    assert regular(q + ["2026-01-05"], [10] * 11 + [90, 90])[-1] == 0
+    assert regular(q + ["2026-01-05"], [10] * 7 + [90, 10, 10, 10, 90, 90])[-2:] == pytest.approx([90, 0])
+    # more in spring, every year
+    assert list(regular(q, [40, 10, 10, 10] * 3)) == [40, 10, 10, 10] * 3
+    # once a year until lately: the large payment opens the first year of quarterly ones
+    year = [f"{y}-12-28" for y in range(2019, 2025)] + ["2026-02-10", "2026-05-08", "2026-08-07", "2026-11-06"]
+    assert list(regular(year, [900, 1000, 1000, 1000, 1000, 1000, 12010, 1000, 1000, 1000])[-4:]) == [1000] * 4
 
 
 def test_rank_history_shifts_window_back():

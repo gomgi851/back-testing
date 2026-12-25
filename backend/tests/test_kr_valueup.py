@@ -172,6 +172,9 @@ def test_results_and_gap():
     assert lost[0]["roe"] is None  # equity wiped out
     t = {"metric": "roe", "low": 0.12, "limit": "이상", "basis": None}
     assert V.gap(t, y) == pytest.approx(-0.02)
+    p = t | {"metric": "pbr", "low": 0.5}
+    assert V.gap(p, [], 0.4) == pytest.approx(-0.1) and V.gap(p, y, None) is None
+    assert V.price_to_book(500, {"recent": {"bps": 1000}}) == 0.5 and V.price_to_book(500, {"recent": {"bps": -1}}) is None
     assert V.gap(t | {"basis": "별도"}, y) is None and V.gap(t | {"limit": "이내"}, y) is None
     assert V.gap(t | {"metric": "pbr"}, y) is None and V.gap(t, []) is None
 
