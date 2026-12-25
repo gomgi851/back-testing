@@ -85,10 +85,15 @@ GROUPS: dict[str, dict] = {
         "180640", "003490", "272450", "298690", "002320", "005430", "267850"]},
     "hdept": {"name": "현대백화점", "root": "005440", "members": [
         "005440", "069960", "020000", "453340", "126560", "013890", "079430", "000430", "090850", "041440", "052260"]},
+    "daou": {"name": "다우키움", "root": "032190", "members": ["032190", "023590", "039490", "053300", "143240", "273060", "020120"]},
+    "harim": {"name": "하림", "root": "003380", "members": ["003380", "028670", "136480", "136490", "036580"]},
+    "kolon": {"name": "코오롱", "root": "002020", "members": ["002020", "120110", "003070", "950160", "102940"]},
+    "hankook": {"name": "한국앤컴퍼니", "root": "000240", "members": ["000240", "161390", "018880"]},
 }
 GROUP_OF = {c: g for g, v in GROUPS.items() for c in v["members"]}
 KOSDAQ = {"041510", "009520", "131970", "060370", "417200", "078020", "322180", "035760", "253450", "051500", "311690",
-          "033170", "051370", "010470", "041440", "052260", "090850", "145020"}
+          "033170", "051370", "010470", "041440", "052260", "090850", "145020",
+          "032190", "053300", "143240", "273060", "003380", "136480", "950160", "102940"}
 
 # Holder names in filings that differ from the listed name on Naver.
 ALIASES = {
@@ -146,7 +151,15 @@ UNLISTED: dict[str, list[tuple[str, float | None]]] = {  # None: owner known, st
     "GS에너지": [("078930", 100.0)],
     "GS칼텍스": [("GS에너지", 50.0)],  # Chevron owns the other half
     "현대홈쇼핑지주": [("005440", 100.0)],
+    "이머니": [(PEOPLE, 45.18)],  # Kim Ik-rae's three children; the rest is treasury stock
+    "올품": [(PEOPLE, 100.0)],  # Kim Jun-young
+    "한국바이오텍": [("올품", 100.0)],  # this and the next three: 5% filing of 2026-11-18 on 하림지주
+    "에코캐피탈": [("올품", 100.0)],
+    "경우": [(PEOPLE, 80.0)],
+    "익산": [(PEOPLE, 78.65)],
 }
+# Treasury stock of the unlisted companies (%): the other owners share what it would have earned.
+TREASURY = {"이머니": 54.82}
 # Large unlisted affiliates, or ones whose listing is in the news, added to the diagram per group.
 NOTABLE = {
     "samsung": ["삼성디스플레이"],
@@ -161,6 +174,8 @@ NOTABLE = {
     "cj": ["CJ올리브영"],
     "shinsegae": ["SSG닷컴", "신세계몰"],
     "gs": ["GS칼텍스"],
+    "daou": ["이머니"],
+    "harim": ["한국바이오텍"],
 }
 # {name, or code of a listed company: (short status or None, what happened, date of the report, source)}
 NEWS: dict[str, tuple[str | None, str, str, str]] = {
@@ -214,9 +229,21 @@ NEWS: dict[str, tuple[str | None, str, str, str]] = {
                  "2025-09-17", "https://www.asiatime.co.kr/article/20250917500302"),
     "현대홈쇼핑지주": ("합병 예정", "현대홈쇼핑이 상장폐지된 뒤 투자 부문을 떼어 만든 회사예요. 현대지에프홀딩스가 2027년 2월 23일 합치면 한섬과 현대퓨처넷은 직접 자회사가 돼요.",
                 "2026-12-18", "https://www.etoday.co.kr/news/view/2662725"),
+    "273060": ("4중 상장", "다우데이타 → 다우기술 → 한국정보인증 → 와이즈버즈로 상장사가 네 단계 이어져요. 지주회사 체제가 아니어서 이런 구조가 가능하다는 지적이 있어요.",
+               "2026-10-21", "https://ceoscoredaily.com/page/view/2026101411460724843"),
+    "023590": (None, "다우기술·사람인·CJ·신세계 컨소시엄이 2026년 12월 24일 5,200억원을 내고 중앙일보를 인수했어요.",
+               "2026-12-24", "https://www.ebn.co.kr/news/articleView.html?idxno=1735191"),
+    "이머니": (None, "김익래 전 회장의 세 자녀가 45.18%를 갖고 있어요. 나머지 54.82%는 의결권이 없는 자사주예요.",
+            "2026-09-22", "https://inews24.com/view/2008364"),
+    "올품": (None, "김홍국 회장의 장남 김준영이 100%를 가진 회사예요. 올품과 한국바이오텍, 에코캐피탈의 하림지주 지분을 합치면 김홍국 회장의 지분보다 많아요.",
+           "2025-12-16", "https://www.news2day.co.kr/article/20251212500273"),
+    "002020": ("승계 전", "이규호 회장이 취임했지만 ㈜코오롱 주식은 한 주도 없어요. 지분 48.69%는 아버지 이웅열 명예회장이 갖고 있어요.",
+               "2026-12-22", "https://news.bizwatch.co.kr/article/industry/2026/12/22/0015"),
+    "000240": (None, "최대주주 조현범 회장이 횡령·배임으로 징역 2년이 확정돼 복역하다 2026년 7월 30일 가석방됐어요. 대표이사와 사내이사에서는 2월에 물러났어요.",
+               "2026-07-30", "https://www.mt.co.kr/article/2026073014144051744"),
 }
 UNLISTED_ALIASES = {"에이치디현대사이트솔루션": "HD현대사이트솔루션", "Aphrodite Acquisition Holdings LLC": "아프로디테홀딩스"}
-_NOT_PEOPLE = {"씨케이", "에이치씨", "호반"}  # company names that look like a person's
+_NOT_PEOPLE = {"씨케이", "에이치씨", "호반", "이머니", "올품", "경우", "익산"}  # company names that look like a person's
 _FOUNDATION = ("재단", "학원", "장학", "대학", "복지", "문화", "학술원")
 
 
@@ -480,6 +507,7 @@ def analyze(group: str, market: dict[str, dict], owners: dict[str, dict]) -> dic
         for owner, pct in holders_above:
             if pct is None:
                 continue
+            pct /= 1 - TREASURY.get(name, 0) / 100
             if owner == PEOPLE:
                 up_people[between[name]] = pct / 100
             elif owner in between:

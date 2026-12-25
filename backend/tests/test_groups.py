@@ -27,8 +27,9 @@ def test_parse_ownership():
 
 
 def test_holder_kinds():
-    kinds = {n: G._kind(n) for n in ("이재용", "삼성문화재단", "씨케이", "Secom Co Ltd", "Lotte Holdings", "Jose Munoz", "호텔롯데", "국민연금공단")}
-    assert kinds == {"이재용": "person", "삼성문화재단": "foundation", "씨케이": "company", "Secom Co Ltd": "company", "Lotte Holdings": "company",
+    kinds = {n: G._kind(n) for n in ("이재용", "삼성문화재단", "씨케이", "이머니", "올품", "익산", "Secom Co Ltd", "Lotte Holdings", "Jose Munoz", "호텔롯데", "국민연금공단")}
+    assert kinds == {"이재용": "person", "삼성문화재단": "foundation", "씨케이": "company", "이머니": "company", "올품": "company",
+                     "익산": "company", "Secom Co Ltd": "company", "Lotte Holdings": "company",
                      "Jose Munoz": "person", "호텔롯데": "company", "국민연금공단": "institution"}
 
 
@@ -102,6 +103,13 @@ def test_chain_of_unlisted_companies_up_to_the_family():
     assert c["009830"]["holds"] == [{"code": "082740", "name": "한화엔진", "pct": 15.3, "value": 8}]
     s = {x["key"]: x for x in G.signals("082740", d, None)}
     assert s["duplicate"]["status"] == "ok" and s["duplicate"]["value"] == "한화솔루션 · 15.3% 보유 (한화임팩트 경유)"
+
+
+def test_treasury_stock_of_an_unlisted_owner_belongs_to_the_others():
+    market = {"032190": {"name": "다우데이타", "cap": 100.0}}
+    d = G.analyze("daou", market, {"032190": _own(("이머니", 31.56), ("김익래", 23.01), ("김동준", 6.53))})
+    assert d["companies"][0]["look_through"] == pytest.approx(61.1, abs=0.01)
+    assert d["unlisted"][0]["pct"] == 45.18  # drawn as reported
 
 
 def test_notable_unlisted_companies():
