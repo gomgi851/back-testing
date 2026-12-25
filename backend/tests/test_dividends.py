@@ -1,10 +1,13 @@
 import datetime as dt
+import json
+import time
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from app.data.fundamentals import shares_by_year, summarize
+from app.data import fundamentals as F
+from app.data.fundamentals import join_quarters, parse_wise, recent, shares_by_year, summarize
 from app.data.prices import PriceHistory
 from app.engine.backtest import run_backtest
 from app.engine.dividends import asset_profile
@@ -35,6 +38,14 @@ def test_asset_profile_frequency_growth_streak_and_yield():
     assert p["annual_dps"]["2024"] == pytest.approx(last)
     assert p["ttm_dps"] == pytest.approx(last)
     assert p["current_yield"] == pytest.approx(last / 100)
+
+
+def test_a_year_is_full_only_when_its_last_ex_dates_have_passed():
+    df = quarterly_world(growth=0.0)
+    df.loc["2024-12-27", "dividend"] = 0.25
+    assert asset_profile(df, pd.Timestamp("2024-12-24"))["last_full_year"] == 2023
+    p = asset_profile(df, pd.Timestamp("2024-12-30"))  # the last trading day in Korea
+    assert p["last_full_year"] == 2024 and p["payments_last_year"] == 5
 
 
 def test_asset_profile_detects_cut():
@@ -104,7 +115,75 @@ def test_summarize_buyback_and_shareholder_yield():
     assert s["total_payout_ratio"] == pytest.approx(0.5)
     assert s["buyback_yield_3y"] == pytest.approx(0.025)
     assert s["shares_change_1y"] == pytest.approx(100 / 102 - 1)
+    assert s["payout_ratio"] == pytest.approx(10 / 80)  # of the same statements, not Yahoo's own ratio
+    unknown = [raw["annual"][0] | {"dividends_paid": None}]
+    assert summarize(raw | {"annual": unknown}, None, 2025)["payout_ratio"] is None
     assert summarize({"symbol": "SPY", "quote_type": "ETF"}, None, 2025)["available"] is False
+
+    def q(end, b, d, n):
+        return {"end": end, "buybacks": b, "dividends_paid": d, "net_income": n}
+    quarters = [q("2024-12", 1.0, 2.0, 10.0), q("2025-03", 5.0, 2.0, 20.0), q("2025-06", 6.0, 3.0, 30.0), q("2025-09", 8.0, 3.0, 40.0)]
+    s = summarize(raw | {"annual_end": "2024-12", "quarters": quarters}, None, 2025)
+    assert s["running"] == {"from": "2025-01", "to": "2025-09", "buybacks": 19.0, "dividends_paid": 8.0, "net_income": 90.0}
+    assert s["period_to"] == "2025-09" and s["buybacks"] == 20.0 and s["payout_ratio"] == pytest.approx(0.1)
+    # one unknown quarter: the ratios stay with the fiscal year, the chart shows what is known
+    quarters[1]["dividends_paid"] = None
+    s = summarize(raw | {"annual_end": "2024-12", "quarters": quarters}, None, 2025)
+    assert "period_to" not in s and s["dividends_paid"] == 10.0
+    assert s["running"]["dividends_paid"] is None and s["running"]["buybacks"] == 19.0
+    s = summarize(raw | {"annual_end": "2025-09", "quarters": quarters}, None, 2025)
+    assert s["running"] is None and "period_to" not in s
+
+
+def test_recent_when_the_yearly_statement_is_late_or_a_quarter_is_missing():
+    qs = [{"end": e, "buybacks": 1.0, "dividends_paid": 1.0, "net_income": 5.0} for e in ("2025-12", "2026-03", "2026-06", "2026-09", "2026-12")]
+    running, year = recent(qs, "2025-09")
+    assert (running["from"], running["to"], running["buybacks"]) == ("2025-10", "2026-09", 4.0)
+    assert (year["from"], year["to"]) == ("2026-01", "2026-12")
+    running, year = recent(qs[1:], "2025-09")
+    assert running is None and year["to"] == "2026-12"
+    assert recent(qs[:3] + qs[4:], "2025-12") == (None, None)
+
+
+def test_failed_quarters_are_not_asked_for_at_every_visit(monkeypatch):
+    box, calls = {}, []
+    base = {"v": F._CACHE_VERSION, "fetched_at": time.time(), "quote_type": "EQUITY", "annual": [{"year": 2025}]}
+    monkeypatch.setattr(F.db, "kv_get", lambda k: box.get(k))
+    monkeypatch.setattr(F.db, "kv_set", lambda k, v: box.__setitem__(k, v))
+    monkeypatch.setattr(F, "fetch_raw", lambda s: calls.append(s) or base | {"quarters": [], "partial": True})
+    monkeypatch.setattr(F.refresh, "background", lambda key, job: _run(key, job))
+
+    def _run(key, job):
+        try:
+            job()
+            F.refresh.report(key, True)
+        except ValueError:
+            F.refresh.report(key, False)
+    box["fund:QQTEST"] = json.dumps(base)
+    for _ in range(3):
+        assert F._load("QQTEST")["annual"]
+    assert len(calls) == 1 and "partial" in box["fund:QQTEST"]
+    F.refresh.report("fund:QQTEST", True)
+
+
+def test_quarters_from_two_sources():
+    wise = parse_wise({"YYMM": ["2026/03<br />(IFRS연결)", "2026/06<br />(IFRS연결)", "2026/09(E)<br />"], "DATA": [
+        {"ACC_NM": "....당기순이익", "DATA1": 5.0, "DATA2": 6.0, "DATA3": 7.0},
+        {"ACC_NM": "....배당금지급(-)", "DATA1": None, "DATA2": None}, {"ACC_NM": "....배당금지급(-)", "DATA1": None, "DATA2": -3.0},
+        {"ACC_NM": "........자기주식의취득", "DATA1": 2.0, "DATA2": None}]})
+    assert wise == {"2026-03": {"buybacks": 2e8, "dividends_paid": 0.0}, "2026-06": {"buybacks": 0.0, "dividends_paid": 3e8}}
+    cash = {"2026-03": {"buybacks": 1.0, "dividends_paid": None}, "2026-06": {"buybacks": 1.0, "dividends_paid": 9.0}}
+    out = join_quarters(cash, {"2026-06": {"net_income": 4.0}}, wise, set())
+    assert [(q["end"], q["buybacks"], q["dividends_paid"], q["net_income"]) for q in out] == [("2026-03", 1.0, 0.0, None), ("2026-06", 1.0, 3e8, 4.0)]
+    assert [q["dividends_paid"] for q in join_quarters(cash, {}, {}, set())] == [None, 9.0]
+    assert [q["end"] for q in join_quarters(cash, {"2026-03": {"net_income": 4.0}}, {}, set())] == ["2026-03"]
+    assert [q["dividends_paid"] for q in join_quarters(cash, {}, {}, {"dividends_paid"})] == [0.0, 9.0]
+    ends = ["2025-09", "2025-12", "2026-03", "2026-06", "2026-09"]
+    none = {e: {"buybacks": None, "dividends_paid": None} for e in ends}
+    paid = {e: {"buybacks": 0.0, "dividends_paid": 2.0} for e in ends[1:]}
+    assert [q["dividends_paid"] for q in join_quarters(none, {}, paid, {"dividends_paid"})] == [None, 2.0, 2.0, 2.0, 2.0]
+    # a statement that does not list a payment the other one has is no proof of the rest
+    assert [q["dividends_paid"] for q in join_quarters(cash, {}, {e: {"buybacks": 0.0, "dividends_paid": 0.0} for e in cash}, set())] == [None, 9.0]
 
 
 def test_streak_ignores_bad_records_and_timing_shifts():

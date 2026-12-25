@@ -251,9 +251,15 @@ def _read(text: str, filed: int) -> tuple[list[dict], set[str]]:
             if high < low or (metric != "pbr" and high > 100):
                 continue
             scale = 1 if metric == "pbr" else 100
-            limit = re.search(r"이상|이내|이하|수준", tail[0])
-            if not limit and re.search(r"최대\s*$", after[:tail.start()]):
-                limit = re.search("이내", "이내")
+            limit = (re.search(r"이상|이내|이하|수준", tail[0]) or [""])[0]
+            # "배당성향 최대 40%", "최대 배당성향 40%", "최소 25%의 배당성향"
+            lead = part[:tail.start()] if tail.string != after else after[:tail.start()]
+            bound = re.search(r"(최대|최소)\s*(?:약\s*)?$", lead) or \
+                re.search(r"(최대|최소)\s*(?:(?:연결|별도|총)\s*(?:기준\s*)?)?$", part[:name.start()])
+            if bound and re.search(r"(업계|역대|사상|국내|동종)\s*$", bound.string[:bound.start()]):
+                bound = None  # "the largest ever"
+            if bound and limit in ("", "수준"):
+                limit = "이내" if bound[1] == "최대" else "이상"
             # with one measure in the sentence, all of it speaks of that measure
             alone = not any(re.search(other, part) for m, other in _NAMES.items() if m != metric)
             basis = _basis(part if alone else clause) or base
@@ -261,7 +267,7 @@ def _read(text: str, filed: int) -> tuple[list[dict], set[str]]:
                 years = _years(part)
             if not years and item.year and item.year >= filed:
                 years = [item.year]
-            (old if item.dated else out).append({"metric": metric, "low": round(low / scale, 5), "high": round(high / scale, 5), "limit": limit[0] if limit else "",
+            (old if item.dated else out).append({"metric": metric, "low": round(low / scale, 5), "high": round(high / scale, 5), "limit": limit,
                         "year": max(years) if years else None, "basis": basis, "quote": _quote(part)})
     out += [t for t in old if t["metric"] not in {x["metric"] for x in out}]
     # the same number said twice counts once; three different ones cannot be told apart

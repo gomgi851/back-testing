@@ -143,7 +143,7 @@ function layout(g: GroupDetail) {
   for (const u of drawn) {
     const item = between.get(idOf(u.name))!
     if (item.parent) edges.push({ from: item.parent, to: item.code, pct: u.pct })
-    for (const o of u.others) edges.push({ from: o.code, to: item.code, pct: o.pct })
+    for (const o of u.others) edges.push({ from: names.has(o.code) ? idOf(o.code) : o.code, to: item.code, pct: o.pct })
   }
   const listed = g.companies.map((c): Item => {
     for (const h of c.holders) if (h.kind === 'company' && names.has(h.name)) edges.push({ from: idOf(h.name), to: c.code, pct: h.pct })

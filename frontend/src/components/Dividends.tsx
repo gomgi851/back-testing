@@ -256,7 +256,7 @@ function StockDividendPanel({ r, port, ccy, t }: { r: BacktestResult; port: Seri
       }
     >
       <div className="table-wrap">
-        <table className="tbl div-stock-tbl">
+        <table className="tbl clickable div-stock-tbl">
           <thead>
             <tr>
               <th scope="col">종목</th>
@@ -276,7 +276,7 @@ function StockDividendPanel({ r, port, ccy, t }: { r: BacktestResult; port: Seri
               const b = bySym[a.symbol]
               const cheap = p.current_yield != null && p.avg_yield_5y != null && p.current_yield > p.avg_yield_5y * 1.2
               return (
-                <tr key={a.symbol} className={a.symbol === asset?.symbol ? 'focus' : ''}>
+                <tr key={a.symbol} className={a.symbol === asset?.symbol ? 'focus' : ''} {...pickRow(p.pays_dividends ? () => setSel(a.symbol) : undefined)}>
                   <th scope="row" className="name-cell">
                     <span>
                       {a.name}
@@ -325,16 +325,7 @@ function StockDividendPanel({ r, port, ccy, t }: { r: BacktestResult; port: Seri
         <div className="sub-chart">
           <div className="sub-chart-head">
             <h4>연도별 주당 배당금</h4>
-            {payers.length > 1 && (
-              <select className="select-sm" value={asset.symbol} aria-label="종목 선택" onChange={(e) => setSel(e.target.value)}>
-                {payers.map((a) => (
-                  <option key={a.symbol} value={a.symbol}>
-                    {a.name}
-                  </option>
-                ))}
-              </select>
-            )}
-            <span className="muted">{asset.currency === 'KRW' ? '원' : '달러'}</span>
+            <span className="muted">{asset.name} · {asset.currency === 'KRW' ? '원' : '달러'}</span>
           </div>
           <EChart option={opt} height={240} ariaLabel={`${asset.name} 연도별 주당 배당금`} />
         </div>
@@ -342,6 +333,10 @@ function StockDividendPanel({ r, port, ccy, t }: { r: BacktestResult; port: Seri
     </Panel>
   )
 }
+
+/** Props of a table row that selects what the charts below show. */
+const pickRow = (pick?: () => void) =>
+  pick && { tabIndex: 0, onClick: pick, onKeyDown: (e: { key: string }) => e.key === 'Enter' && pick() }
 
 export const tone = (v: number | null) => (v == null ? '' : v >= 0 ? 'up' : 'down')
 
@@ -393,8 +388,9 @@ export function ShareholderReturnPanel({
       title="비교"
       note={
         <>
-          회사 전체 기준이에요(Yahoo Finance 재무제표, 최근 4~5개 회계연도). 수익률은 최근 회계연도 금액 ÷ 현재 시가총액,
-          주주환원율은 (현금배당 + 자사주 매입) ÷ 순이익이에요. 자사주를 사도 소각하지 않으면 주식 수가 줄지 않으니
+          회사 전체 기준이에요(Yahoo Finance 재무제표, 한국 회사의 분기 현금흐름은 WiseReport로 보완). 종목 아래가 ~2026.09면 그달까지
+          최근 네 분기, FY2025면 그 회계연도의 금액으로 계산해요. 수익률은 그 금액 ÷ 현재 시가총액, 주주환원율은 (현금배당 + 자사주
+          매입) ÷ 순이익이에요. 자사주를 사도 소각하지 않으면 주식 수가 줄지 않으니
           <b> 발행주식 수 변화</b>를 함께 보세요(연중 중앙값, 분할 반영, 우선주 혼입 등으로 오차가 있을 수 있는 참고값).
           ETF는 해당 없음.
         </>
@@ -407,7 +403,7 @@ export function ShareholderReturnPanel({
       ) : (
         <>
           <div className="table-wrap">
-            <table className="tbl sr-tbl">
+            <table className="tbl clickable sr-tbl">
               <thead>
                 <tr>
                   <th scope="col">종목</th>
@@ -427,13 +423,13 @@ export function ShareholderReturnPanel({
                   const f = data[s]
                   const ccy = (f?.currency === 'KRW' ? 'KRW' : 'USD') as Currency
                   return (
-                    <tr key={s} className={cur && cur.symbol === s ? 'focus' : ''}>
+                    <tr key={s} className={cur && cur.symbol === s ? 'focus' : ''} {...pickRow(f?.available ? () => setSel(s) : undefined)}>
                       <th scope="row" className="name-cell">
                         <span>
                           {names(s)}
                           <small>
                             {s.replace(/\.(KS|KQ)$/, '')}
-                            {f?.latest_year ? ` · FY${f.latest_year}` : ''}
+                            {f?.period_to ? ` · ~${f.period_to.replace('-', '.')}` : f?.latest_year ? ` · FY${f.latest_year}` : ''}
                           </small>
                         </span>
                       </th>
@@ -466,16 +462,7 @@ export function ShareholderReturnPanel({
               <div className="sub-chart">
                 <div className="sub-chart-head">
                   <h4>현금배당 vs 자사주 매입</h4>
-                  {avail.length > 1 && (
-                    <select className="select-sm" value={cur.symbol} aria-label="종목 선택" onChange={(e) => setSel(e.target.value)}>
-                      {avail.map((s) => (
-                        <option key={s} value={s}>
-                          {names(s)}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                  <span className="muted">{cur.currency === 'KRW' ? '원' : '달러'}</span>
+                  <span className="muted">{names(cur.symbol)} · {cur.currency === 'KRW' ? '원' : '달러'}</span>
                 </div>
                 {payoutOpt && <EChart option={payoutOpt} height={260} ariaLabel="현금배당과 자사주 매입 차트" />}
               </div>

@@ -46,6 +46,7 @@ OWN_TTL = 3 * 86400
 CAPS_TTL = 6 * 3600
 _VERSION = 1
 
+# "head": the controlling person where the shareholder tables show only an unlisted company of theirs
 GROUPS: dict[str, dict] = {
     "samsung": {"name": "삼성", "root": "028260", "members": [
         "028260", "032830", "005930", "207940", "0126Z0", "000810", "006400", "009150", "018260",
@@ -89,11 +90,15 @@ GROUPS: dict[str, dict] = {
     "harim": {"name": "하림", "root": "003380", "members": ["003380", "028670", "136480", "136490", "036580"]},
     "kolon": {"name": "코오롱", "root": "002020", "members": ["002020", "120110", "003070", "950160", "102940"]},
     "hankook": {"name": "한국앤컴퍼니", "root": "000240", "members": ["000240", "161390", "018880"]},
+    "mirae": {"name": "미래에셋", "head": "박현주", "root": "006800", "members": ["006800", "085620", "100790"]},
+    "celltrion": {"name": "셀트리온", "root": "068270", "members": ["068270", "068760"]},
+    "hdc": {"name": "HDC", "root": "012630", "members": ["012630", "294870", "039570", "089470"]},
+    "dl": {"name": "DL", "head": "이해욱", "root": "000210", "members": ["000210", "375500"]},
 }
 GROUP_OF = {c: g for g, v in GROUPS.items() for c in v["members"]}
 KOSDAQ = {"041510", "009520", "131970", "060370", "417200", "078020", "322180", "035760", "253450", "051500", "311690",
           "033170", "051370", "010470", "041440", "052260", "090850", "145020",
-          "032190", "053300", "143240", "273060", "003380", "136480", "950160", "102940"}
+          "032190", "053300", "143240", "273060", "003380", "136480", "950160", "102940", "100790", "068760"}
 
 # Holder names in filings that differ from the listed name on Naver.
 ALIASES = {
@@ -157,6 +162,17 @@ UNLISTED: dict[str, list[tuple[str, float | None]]] = {  # None: owner known, st
     "에코캐피탈": [("올품", 100.0)],
     "경우": [(PEOPLE, 80.0)],
     "익산": [(PEOPLE, 78.65)],
+    "미래에셋캐피탈": [(PEOPLE, 34.32), ("미래에셋자산운용", 29.53)],  # other owners not confirmed for 2026
+    "미래에셋자산운용": [(PEOPLE, 62.91), ("미래에셋컨설팅", 36.92)],
+    "미래에셋컨설팅": [(PEOPLE, 83.21)],  # Park Hyeon-joo, his wife and three children
+    "디지털엑스": [("미래에셋컨설팅", 97.15)],  # formerly Korbit
+    "셀트리온홀딩스": [(PEOPLE, 98.13)],
+    "셀트리온스킨큐어": [(PEOPLE, 69.1)],
+    "대림": [(PEOPLE, 52.26)],
+    "엠엔큐투자파트너스": [(PEOPLE, 100.0)],  # Chung Mong-gyu; the next three belong to his sons
+    "제이앤씨인베스트먼트": [(PEOPLE, 100.0)],
+    "더블유앤씨인베스트먼트": [(PEOPLE, 100.0)],
+    "에스비디인베스트먼트": [(PEOPLE, 100.0)],
 }
 # Treasury stock of the unlisted companies (%): the other owners share what it would have earned.
 TREASURY = {"이머니": 54.82}
@@ -176,6 +192,8 @@ NOTABLE = {
     "gs": ["GS칼텍스"],
     "daou": ["이머니"],
     "harim": ["한국바이오텍"],
+    "mirae": ["미래에셋자산운용"],
+    "hdc": ["엠엔큐투자파트너스"],
 }
 # {name, or code of a listed company: (short status or None, what happened, date of the report, source)}
 NEWS: dict[str, tuple[str | None, str, str, str]] = {
@@ -241,9 +259,21 @@ NEWS: dict[str, tuple[str | None, str, str, str]] = {
                "2026-12-22", "https://news.bizwatch.co.kr/article/industry/2026/12/22/0015"),
     "000240": (None, "최대주주 조현범 회장이 횡령·배임으로 징역 2년이 확정돼 복역하다 2026년 7월 30일 가석방됐어요. 대표이사와 사내이사에서는 2월에 물러났어요.",
                "2026-07-30", "https://www.mt.co.kr/article/2026073014144051744"),
+    "085620": (None, "2026년 4월 자사주의 93%를 소각하면서 계열사 등 최대주주 쪽 지분이 82%대로 높아졌어요. 상장폐지설이 나왔지만 회사는 부인했어요.",
+               "2026-10-14", "https://ceoscoredaily.com/page/view/2026101419265501293"),
+    "미래에셋자산운용": ("상장설", "미래에셋생명을 상장폐지한 뒤 이 회사를 상장할 수 있다는 보도가 나왔어요. 확정된 계획은 아니에요.",
+                 "2026-06-11", "https://news.mtn.co.kr/news-detail/2026061109074059642"),
+    "068270": ("승계 전", "장남 서진석이 2026년 1월 셀트리온홀딩스 대표가 됐지만, 홀딩스 지분 98.13%는 아버지 서정진 회장이 갖고 있어요.",
+               "2026-10-07", "https://biz.newdaily.co.kr/site/data/html/2026/10/07/2026100700091.html"),
+    "012630": (None, "정몽규 회장의 세 아들이 2026년 3월부터 각자 100% 가진 회사로 HDC 주식을 사고 있어요. 세 아들이 함께 사들인 것은 처음이에요.",
+               "2026-06-04", "https://news.tf.co.kr/read/economy/2328611.htm"),
+    "000210": ("2025년 무배당", "2024~2026사업연도에 일회성 손익을 뺀 별도 순이익의 40%를 배당하겠다고 했지만, 2025사업연도에는 별도 순이익 1,905억원을 내고도 배당하지 않았어요.",
+               "2026-12-11", "https://news.mtn.co.kr/article/2026121011292087430"),
+    "대림": (None, "이해욱 회장이 52.26%를 가진 비상장사예요. 2021년 5월 현물출자로 DL 지분을 42.3%로 늘렸고, 2026년 9월 말에는 48.27%를 갖고 있어요.",
+           "2026-12-01", "https://huffingtonpost.kr/article/262574"),
 }
 UNLISTED_ALIASES = {"에이치디현대사이트솔루션": "HD현대사이트솔루션", "Aphrodite Acquisition Holdings LLC": "아프로디테홀딩스"}
-_NOT_PEOPLE = {"씨케이", "에이치씨", "호반", "이머니", "올품", "경우", "익산"}  # company names that look like a person's
+_NOT_PEOPLE = {"씨케이", "에이치씨", "호반", "이머니", "올품", "경우", "익산", "대림"}  # company names that look like a person's
 _FOUNDATION = ("재단", "학원", "장학", "대학", "복지", "문화", "학술원")
 
 
@@ -459,14 +489,16 @@ def _news(key: str) -> dict | None:
 def _chain(names: list[str], codes: list[str]) -> list[dict]:
     """The unlisted companies to draw: ``names`` and the unlisted owners above them."""
     out: dict[str, dict] = {}
-    for name in names:
-        while name and name not in out:
+    todo = list(names)
+    while todo:
+        name = todo.pop(0)
+        if name not in out:
             known = [(o, p) for o, p in UNLISTED.get(name, []) if o in codes or o in UNLISTED or o == PEOPLE]
             owner, pct = known[0] if known else (None, None)
             out[name] = {"name": name, "owner": owner, "pct": pct,
-                         "others": [{"code": o, "pct": p} for o, p in known[1:] if o in codes or o == PEOPLE],
+                         "others": [{"code": o, "pct": p} for o, p in known[1:]],
                          "news": _news(name)}
-            name = owner if owner in UNLISTED else None
+            todo += [o for o, _ in known if o in UNLISTED]
     return list(out.values())
 
 
@@ -548,7 +580,9 @@ def analyze(group: str, market: dict[str, dict], owners: dict[str, dict]) -> dic
         j = int(np.argmax(stakes[i])) if n else 0
         parent[c] = codes[j] if n and stakes[i, j] >= 0.05 and c != g["root"] else None
         co["parent"] = parent[c]
-        co["via"] = None if parent[c] or c == g["root"] else _via(co, codes, market)
+        co["via"] = None if parent[c] else _via(co, codes, market)
+        if c == g["root"] and co["via"] and co["via"]["name"] not in UNLISTED:
+            co["via"] = None  # a top company hangs on an owner only where we know who stands behind it
         co["look_through"] = round(float(look[i]) * 100, 2)
         co["listed_stakes"] = round(float(listed_value[i]))
         co["listed_ratio"] = round(float(listed_value[i] / cap[i]), 4) if cap[i] else None
@@ -575,7 +609,7 @@ def analyze(group: str, market: dict[str, dict], owners: dict[str, dict]) -> dic
         "loops": find_loops(codes, stakes), "missing": [c for c in g["members"] if c not in codes],
         "total_cap": total,
         "double_counted": round(float(held_value.sum()) / total, 4) if total else None,
-        "head": top if top and people[top] / total >= 0.002 else None,
+        "head": top if top and people[top] / total >= 0.002 else g.get("head"),
         "family_direct": round(float(direct @ cap) / total * 100, 2) if total else None,
         "family_look_through": round(float(look @ cap) / total * 100, 2) if total else None,
         "control": round(sum((companies[c]["control"] or 0) * companies[c]["cap"] for c in codes) / total, 2) if total else None,
@@ -730,7 +764,7 @@ def signals(code: str, structure: dict | None, own: dict | None) -> list[dict]:
             pct = via["pct"] * (via["owner_pct"] or 0) / 100
             held = f"{pct:.1f}% 보유" if via["owner_pct"] else "지분율 미확인"
             value = f"{names[via['owner']]} · {held} ({via['name']} 경유)"
-        elif via:
+        elif via and via["name"] not in UNLISTED:  # known ones without a listed owner belong to people
             value = f"확인 안 됨 · 최대주주 {via['name']} {via['pct']:.1f}%"
         add("duplicate", "상장 모회사", pct >= 20, value,
             "모회사와 자회사가 함께 상장되면 같은 이익이 두 번 거래되고, 두 회사 주주의 이해가 엇갈릴 수 있어요.")

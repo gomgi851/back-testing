@@ -112,6 +112,21 @@ def test_treasury_stock_of_an_unlisted_owner_belongs_to_the_others():
     assert d["unlisted"][0]["pct"] == 45.18  # drawn as reported
 
 
+def test_chain_of_unlisted_owners_above_the_top_company():
+    market = {"006800": {"name": "미래에셋증권", "cap": 100.0}}
+    d = G.analyze("mirae", market, {"006800": _own(("미래에셋캐피탈", 35.0))})
+    manager = 0.6291 + 0.3692 * 0.8321
+    assert d["companies"][0]["look_through"] == pytest.approx(35 * (0.3432 + 0.2953 * manager), abs=0.01)
+    assert [u["name"] for u in d["unlisted"]] == ["미래에셋캐피탈", "미래에셋자산운용", "미래에셋컨설팅"]
+    d = G.analyze("dl", {"000210": {"name": "DL", "cap": 100.0}}, {"000210": _own(("대림", 48.27))})
+    assert d["companies"][0]["person"] == 0 and d["companies"][0]["unlisted"] == 48.27
+    assert d["head"] == "이해욱" and d["companies"][0]["via"]["name"] == "대림"
+    assert [u["name"] for u in d["unlisted"]] == ["대림"]
+    s = {x["key"]: x for x in G.signals("000210", d, None)}
+    assert (s["duplicate"]["status"], s["duplicate"]["value"]) == ("ok", "없음")
+    assert s["gap"]["value"] == "지배 0.0% · 실질 25.2%"
+
+
 def test_notable_unlisted_companies():
     market = {"000660": {"name": "SK하이닉스", "cap": 100.0}}
     d = G.analyze("sk", market, {"000660": _own(("최태원", 10.0))})

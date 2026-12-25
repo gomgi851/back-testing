@@ -115,10 +115,14 @@ export type Fundamentals = {
   quote_type: string | null
   currency: Currency | string | null
   market_cap: number | null
-  payout_ratio: number | null
+  payout_ratio?: number | null
   available: boolean
   error?: string
-  latest_year?: number
+  latest_year?: number | null
+  /** last month of the four quarters the ratios are over; missing when they are over the fiscal year */
+  period_to?: string
+  /** the fiscal year still running, as far as reported */
+  running?: { from: string; to: string; buybacks: number | null; dividends_paid: number | null; net_income: number | null } | null
   buybacks?: number
   dividends_paid?: number
   buyback_yield?: number | null

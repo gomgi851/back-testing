@@ -331,8 +331,15 @@ export function dpsOption(p: DividendProfile, ccy: Currency, color: string, t: C
 /** Company-level cash returned to shareholders per fiscal year, with net income for scale. */
 export function payoutOption(f: Fundamentals, t: ChartTheme): EChartsOption {
   const ccy = (f.currency === 'KRW' ? 'KRW' : 'USD') as Currency
-  const rows = [...(f.annual ?? [])].sort((a, b) => a.year - b.year)
-  const years = rows.map((r) => String(r.year))
+  const rows: { label: string; dividends_paid: number | null; buybacks: number | null; net_income: number | null }[] = [...(f.annual ?? [])]
+    .sort((a, b) => a.year - b.year)
+    .map((r) => ({ ...r, label: String(r.year) }))
+  if (f.running && f.annual?.length) {
+    const month = (d: string) => Number(d.slice(5))
+    const year = Math.max(...f.annual.map((r) => r.year)) + 1
+    rows.push({ ...f.running, label: `${year} (${month(f.running.from)}~${month(f.running.to)}월)` })
+  }
+  const years = rows.map((r) => r.label)
   const stack = (vals: (number | null)[], top: boolean) =>
     vals.map((v) => (v == null ? null : { value: v, itemStyle: { borderRadius: top ? [3, 3, 0, 0] : 0 } }))
   return {
@@ -341,7 +348,10 @@ export function payoutOption(f: Fundamentals, t: ChartTheme): EChartsOption {
     legend: { ...legend(t), itemHeight: 8, itemWidth: 12 },
     tooltip: {
       ...tooltip(t, shadowPointer),
-      formatter: (ps: TipParam[]) => tipRows(ps, (v) => moneyShort(v, ccy), `${ps[0]?.axisValue} 회계연도`),
+      formatter: (ps: TipParam[]) => {
+        const label = String(ps[0]?.axisValue)
+        return tipRows(ps, (v) => moneyShort(v, ccy), label.includes('월') ? label : `${label} 회계연도`)
+      },
     },
     xAxis: xAxis(t, years, true),
     yAxis: yAxis(t, (v) => moneyShort(v, ccy)),

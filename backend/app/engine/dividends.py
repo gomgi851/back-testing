@@ -38,7 +38,8 @@ def asset_profile(df: pd.DataFrame, end: pd.Timestamp) -> dict:
     """
     h = df.loc[:end]
     divs = h["dividend"][h["dividend"] > 0]
-    last_full = end.year - 1 if end.month < 12 or end.day < 20 else end.year
+    # Korean ex-dates fall in the last days of December: a year counts once at most one weekday is left of it
+    last_full = end.year if (end + pd.tseries.offsets.BDay(2)).year > end.year else end.year - 1
     first = h.index[0]
     first_full = first.year if (first.month == 1 and first.day <= 10) else first.year + 1
     years = range(first_full, last_full + 1)
