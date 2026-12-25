@@ -74,7 +74,7 @@ def test_list_leaves_out_contracts():
     row = "<tr><a onclick=\"companysummary_open('{}')\"></a><a onclick=\"openDisclsViewer('{}','')\" title='{}'></a></tr>"
     page = (row.format("18064", "20261211001183", "최대주주변경") + row.format("18064", "20261212000001", "[정정] 최대주주 변경")
             + row.format("00593", "20261213000001", "최대주주 변경을 수반하는 주식양수도 계약 체결"))
-    assert [f["id"] for f in O.parse_list(page)] == ["20261211001183", "20261212000001"]
+    assert [f["id"] for f in O.changes(O.parse_list(page))] == ["20261211001183", "20261212000001"]
 
 
 def test_new_side_replaces_a_table_that_lags_behind():

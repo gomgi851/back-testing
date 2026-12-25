@@ -36,7 +36,7 @@ import lxml.html
 import numpy as np
 
 from .. import db
-from . import kr_owner, refresh
+from . import kr_control, kr_owner, refresh
 from .kr_returns import NAVER_API, _http, _num
 
 log = logging.getLogger(__name__)
@@ -297,14 +297,16 @@ def ownership(code: str) -> dict:
 
 
 def corrected(code: str, own: dict) -> dict:
-    """The table with a change of the largest shareholder that it may not show yet."""
-    return kr_owner.apply(own, kr_owner.change(code), date.today())
+    """The table with a change of the largest shareholder that it may not show yet, and what the filings
+    tell about that stake."""
+    today, change = date.today(), kr_owner.change(code)
+    return kr_owner.apply(own, change, today) | kr_control.pending(kr_control.deals(code), change, today)
 
 
-def _collect_changes(codes5: set[str]) -> None:
+def _collect_filings(source, codes5: set[str]) -> None:
     global _generation
     try:
-        kr_owner.collect(codes5)
+        source.collect(codes5)
     finally:
         with _generation_lock:
             _generation += 1
@@ -315,8 +317,9 @@ def renew_changes() -> None:
     with db.connect() as conn:
         rows = conn.execute("SELECT k FROM kv WHERE k >= 'own:' AND k < 'own;'").fetchall()
     codes5 = {k[4:9] for k, in rows}
-    if codes5 and kr_owner.due(codes5):
-        refresh.background("largest shareholders", lambda: _collect_changes(codes5))
+    for key, source in (("largest shareholders", kr_owner), ("control deals", kr_control)):
+        if codes5 and source.due(codes5):
+            refresh.background(key, lambda source=source: _collect_filings(source, codes5))
 
 
 def renew_ownership(code: str) -> None:
@@ -690,6 +693,13 @@ def signals(code: str, structure: dict | None, own: dict | None) -> list[dict]:
         if loops:
             add("loop", "순환출자", True, " → ".join(names[c] for c in loops[0] + loops[0][:1]),
                 "계열사끼리 고리 모양으로 지분을 갖고 있어, 적은 지분으로 그룹 전체를 지배하는 구조예요.")
+    if own and (sale := own.get("sale")):
+        terms = [sale["buyer"], sale["price"] and f"주당 {sale['price']:,.0f}원", sale["due"] and f"{sale['due']} 예정"]
+        add("sale", "최대주주 매각 계약", True, " · ".join(t for t in terms if t),
+            "최대주주가 지분을 팔기로 계약했어요. 이 가격은 최대주주 지분에 붙은 값이고, 일반주주의 주식도 같은 값에 사 준다는 뜻이 아니에요. 계약은 바뀌거나 취소될 수 있어요.")
+    if own and (pledge := own.get("pledge")):
+        add("pledge", "최대주주 주식 담보", True, f"가진 주식의 {int(pledge['ratio'] * 100)}% · {pledge['day']} 공시",
+            "빚의 담보로 잡힌 주식이에요. 담보가 모두 넘어가면 최대주주가 바뀔 수 있을 만큼 많을 때만 회사가 공시해요. 주가가 크게 내리면 담보 주식이 시장에 팔려 더 내릴 수 있어요.")
     if own and (new := own.get("change")):
         add("owner", "최대주주 변경", False, f"{new['date']} · {new['old']} → {new['new']}",
             "최대주주가 바뀌면 배당이나 투자 방침도 달라질 수 있어요. 경영권 매각 말고도 합병, 증여, 지분 매매로 바뀔 수 있어요.")

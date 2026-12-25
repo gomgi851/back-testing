@@ -316,9 +316,7 @@ function Structure({ part }: { part: Part<KrRisk | undefined> }) {
                 ? '구조 자료 없음'
                 : risk.group
                   ? '구조에서 확인할 점 없음'
-                  : signals.some((s) => s.key === 'owner')
-                    ? '구조는 일부만 점검'
-                    : '구조는 유동주식만 점검'}
+                  : '구조는 일부만 점검'}
         </h2>
         {risk?.group && (
           <button type="button" className="ghost-btn sm" onClick={() => navigate('/groups', `?g=${risk.group}`)}>

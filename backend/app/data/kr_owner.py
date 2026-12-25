@@ -8,6 +8,8 @@ everybody on both sides, so its new side is used until the table no longer start
 from __future__ import annotations
 
 import re
+import threading
+import time
 from datetime import date, timedelta
 
 from . import kind_filings
@@ -32,7 +34,11 @@ def _num(text: str) -> float:
 
 
 def parse_list(page: str) -> list[dict]:
-    return [{"code5": c, "id": i, "day": kind_filings.day_of(i)} for c, i, title in kind_filings.ROW.findall(page) if _is_form(title)]
+    return [{"code5": c, "id": i, "day": kind_filings.day_of(i), "title": title} for c, i, title in kind_filings.ROW.findall(page)]
+
+
+def changes(rows: list[dict]) -> list[dict]:
+    return [{k: r[k] for k in ("code5", "id", "day")} for r in rows if _is_form(r["title"])]
 
 
 def parse_document(page: str) -> dict:
@@ -63,8 +69,17 @@ def parse_document(page: str) -> dict:
             "rest": after([r for r in people if r not in side[0]])}
 
 
-def _fetch_list(year: int) -> list[dict]:
-    return kind_filings.read_list("최대주주변경", year, parse_list)
+_lists: dict[int, tuple[float, list[dict]]] = {}
+_listing = threading.Lock()
+
+
+def listed(year: int) -> list[dict]:
+    """Every filing of the year about the largest shareholder; ``kr_control`` reads others of the same list at about the same time."""
+    with _listing:
+        hit = _lists.get(year)
+        if not hit or time.time() - hit[0] > 900:
+            hit = _lists[year] = time.time(), kind_filings.read_list("최대주주변경", year, parse_list)
+        return hit[1]
 
 
 def _fetch_filing(filing: dict) -> dict:
@@ -75,7 +90,7 @@ def _fetch_filing(filing: dict) -> dict:
         raise kind_filings.Unusual(versions) from e
 
 
-KIND = kind_filings.Kind("mjl:", "mjd:", 1, FIRST_YEAR, lambda y: _fetch_list(y), lambda f: _fetch_filing(f))
+KIND = kind_filings.Kind("mjl:", "mjd:", 1, FIRST_YEAR, lambda y: changes(listed(y)), lambda f: _fetch_filing(f))
 _memo: tuple[int, dict[str, dict]] | None = None  # (collections finished when it was read, the changes)
 _collected = 0
 

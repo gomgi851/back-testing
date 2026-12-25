@@ -574,7 +574,7 @@ export type ScreenCompany = {
   /** upper limit when the holding itself is not shown */
   own_under: number | null
   own_checking: boolean
-  /** scope: which checks were possible. group: all; float: only the free float */
+  /** scope: which checks were possible. group: all; float: only the free float and deals about the largest shareholder's stake */
   risk: { scope: 'group' | 'float' | 'pending'; group: string | null; warnings: { key: string; title: string; value: string }[] }
 }
 export type KrScreen =
