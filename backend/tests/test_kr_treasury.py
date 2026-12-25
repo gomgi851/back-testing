@@ -138,3 +138,21 @@ def test_collecting(monkeypatch):
     assert [(c["own"], c["own_ratio"]) for c in beside["companies"]] == [(0.1, 0.1), (0.0, 0.0), (None, None)]
     assert "own" not in screen["companies"][0]  # that one is shared
     monkeypatch.setattr(T, "_memo", None)
+
+
+def test_a_failing_history_does_not_stop_todays_figure(monkeypatch):
+    import sqlite3
+    from types import SimpleNamespace
+    page = SimpleNamespace(raise_for_status=lambda: None, text=_page(("자사주", "246", "24.63")))
+    monkeypatch.setattr(T.groups, "_http", lambda: SimpleNamespace(get=lambda *a, **k: page))
+    monkeypatch.setattr(T, "PAUSE", 0)
+    kv = {}
+
+    def keep(k, v):
+        if k.startswith(T.HISTORY):
+            raise sqlite3.OperationalError("locked")
+        kv[k] = v
+    monkeypatch.setattr(T.db, "kv_get", kv.get)
+    monkeypatch.setattr(T.db, "kv_set", keep)
+    T._fetch("000000")
+    assert json.loads(kv["tsy:000000"])["shares"] == 246

@@ -70,8 +70,10 @@ def test_recent_roe_counts_a_companys_own_shares_once():
     unknown = S.company(U, fin, {2024: (0, 90)}, TODAY, own=(None, 0.01))  # estimated, up to the limit
     assert unknown["return_yield"] == plain["return_yield"] and unknown["roe_recent"] == pytest.approx(0.05 * 1.0101, abs=1e-5)
     # 9 common shares, and 12 that share the earnings: 2.25 of 12 are its own
-    fin["years"][2] |= {"net_income": 14.4, "eps": 1.2}
-    assert S.company(U, fin, {}, TODAY, own=(0.25, 0.25))["roe_recent"] == pytest.approx(0.05 * 12 / 9.75)
+    more = U | {"pref_shares": 3.0}
+    assert S.company(more, fin, {}, TODAY, own=(0.25, 0.25))["roe_recent"] == pytest.approx(0.05 * 12 / 9.75)
+    # the upper limit is a part of the common shares too: at most 0.9 of 12
+    assert S.company(more, fin, {}, TODAY, own=(None, 0.1))["roe_recent"] == pytest.approx(0.05 * 12 / 11.1)
     fin["years"][1]["eps"] = 2.0  # one odd year is not trusted
     assert S._own_shares(fin["years"]) == 1.0
 

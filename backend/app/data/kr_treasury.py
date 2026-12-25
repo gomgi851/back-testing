@@ -82,7 +82,7 @@ def _fetch(code: str) -> None:
     now = {"t": time.time(), **parse(r.text)}
     try:
         _keep(code, now)
-    except (ValueError, TypeError, LookupError) as e:  # an unreadable history is left alone; today's figure counts more
+    except Exception as e:  # noqa: BLE001 - an unreadable history is left alone; today's figure counts more
         log.warning("history of own shares of %s not kept: %s", code, e)
     db.kv_set(KEY + code, json.dumps(now))
 

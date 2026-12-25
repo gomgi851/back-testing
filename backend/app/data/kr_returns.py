@@ -255,7 +255,7 @@ def fetch_dividend_info(year: int, market: str) -> list[dict]:
 
 def fetch_universe() -> list[dict]:
     out: list[dict] = []
-    preferred: dict[str, float] = {}  # first five characters of the code -> market cap of preferred shares
+    preferred: dict[str, tuple[float, float]] = {}  # first five characters of the code -> (market cap, number) of preferred shares
     for market, label in (("kospi", "KOSPI"), ("kosdaq", "KOSDAQ")):
         pages = TOP_LIMITS[market] // 100 + 2  # ETFs/preferreds are skipped, so read a bit further
         small = False  # past the companies we follow: only their preferred shares are of interest, down to the last page
@@ -273,15 +273,17 @@ def fetch_universe() -> list[dict]:
                 if s.get("stockEndType") != "stock" or not re.fullmatch(r"\d[0-9A-Z]{5}", code) or is_excluded_name(name):
                     continue
                 if code[-1] != "0":
-                    preferred[code[:5]] = preferred.get(code[:5], 0.0) + cap
+                    worth, count = preferred.get(code[:5], (0.0, 0.0))
+                    price = _num(s.get("closePrice"))
+                    preferred[code[:5]] = (worth + cap, count + (cap / price if price else 0.0))
                     continue
                 if not small:
                     out.append({"code": code, "name": name, "market": market,
                                 "price": _num(s.get("closePrice")), "market_cap": cap})
             small = small or page >= pages or (smallest is not None and smallest < MIN_MARKET_CAP)
-            if len(stocks) < 100 or small and market != "kospi":  # hardly any preferred shares on KOSDAQ
+            if not stocks or small and market != "kospi":  # hardly any preferred shares on KOSDAQ
                 break
-    return [u | {"pref_cap": preferred.get(u["code"][:5], 0.0)} for u in out]
+    return [u | dict(zip(("pref_cap", "pref_shares"), preferred.get(u["code"][:5], (0.0, 0.0)))) for u in out]
 
 
 def fetch_payment_counts(codes: dict[str, str]) -> dict[str, dict[int, int]]:
@@ -332,8 +334,8 @@ def _cached(key: str, year: int | None) -> object | None:
         return None
     if box.get("v") != _CACHE_VERSION or time.time() - box.get("t", 0) > _ttl(year):
         return None
-    if key == "universe" and any("pref_cap" not in u for u in box["data"][:1]):
-        return None  # written before preferred shares were read: still usable, but fetch it again
+    if key == "universe" and any("pref_shares" not in u for u in box["data"][:1]):
+        return None  # written before preferred shares were counted: still usable, but fetch it again
     return box["data"]
 
 

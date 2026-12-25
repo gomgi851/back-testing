@@ -201,7 +201,7 @@ def test_market_list_without_preferred_shares_is_fetched_again():
     from app.data import kr_returns as K
     K._store("universe", [{"code": "000010"}])
     assert K._cached("universe", None) is None and K._stale("universe")
-    K._store("universe", [{"code": "000010", "pref_cap": 0.0}])
+    K._store("universe", [{"code": "000010", "pref_cap": 0.0, "pref_shares": 0.0}])
     assert K._cached("universe", None)
 
 

@@ -60,13 +60,9 @@ def _own_shares(rows: list[dict], held: float | None = None) -> float:
     return min(max(min(found[-2:], default=1.0), 1.0), 3.0 if held is None else 1 / (1 - min(held, 0.9)))
 
 
-def _all_shares(rows: list[dict], u: dict) -> float:
-    """Shares the source spreads the earnings over, as a multiple of the common ones: with the preferred ones, by
-    the last annual report. Without any listed the rest is only common shares cancelled or issued since."""
-    last = rows[-1] if rows else {}
-    if not u.get("pref_cap") or not last.get("eps") or not last.get("net_income") or not u["price"]:
-        return 1.0
-    return min(max(last["net_income"] / last["eps"] / (u["market_cap"] / u["price"]), 1.0), 3.0)
+def _all_shares(u: dict) -> float:
+    """Shares the source spreads the earnings over, as a multiple of the common ones: with the preferred ones."""
+    return 1 + (u.get("pref_shares") or 0.0) * u["price"] / u["market_cap"] if u["market_cap"] else 1.0
 
 
 def _since_listing(rows: list[dict], returns: dict[int, tuple[float, float]], listed: str | None) -> list[dict]:
@@ -105,7 +101,8 @@ def company(u: dict, fin: dict | None, returns: dict[int, tuple[float, float]], 
     recovering = not all(sound[-1:])  # equity is only just positive again: the ratio would be huge
 
     if eps is not None:
-        eps *= _own_shares(rows, most) if held is None else 1 / (1 - held / _all_shares(rows, u))
+        every = _all_shares(u)
+        eps *= _own_shares(rows, most and most / every) if held is None else 1 / (1 - held / every)
 
     ends = [r["year"] * 12 + r["month"] for r in rows]
     regular = all(b - a >= 12 for a, b in zip(ends, ends[1:]))  # a year may be missing before the listing
