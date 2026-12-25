@@ -35,7 +35,7 @@ def last_ones(rows: list[dict]) -> list[dict]:
 
 
 def parse_document(page: str, topic: str, ended: bool) -> dict:
-    """sale: {"buyer", "price" per share, "pct" the buyer will hold, "due", "signed",
+    """sale: {"buyer", "price" per share, "shares" and "pct" the buyer will hold, "due", "signed",
     "done": corrected because it was closed}; pledge: {"holder", "held",
     "pledged", "until"}. Raises ValueError for an unusual form."""
     if topic == "sale" and ended:
@@ -63,7 +63,7 @@ def parse_document(page: str, topic: str, ended: bool) -> dict:
 
     if topic == "sale":
         out = {"buyer": clean(value("변경예정최대주주")), "price": _num(value("주당가액")) or None,
-               "pct": _num(value("예정소유비율")) or None, "due": day(value("변경예정일자")), "signed": day(value("계약일자")),
+               "pct": _num(value("예정소유비율")) or None, "shares": _num(value("예정소유주식수")) or None, "due": day(value("변경예정일자")), "signed": day(value("계약일자")),
                "done": bool(re.search(r"완료(?!\s*(예정|일))", reason))}
         if len(out["buyer"]) < 2 or not out["signed"]:
             raise ValueError("no buyer or day in the filing")
@@ -92,7 +92,7 @@ def _fetch_filing(filing: dict) -> dict:
         raise kind_filings.Unusual(versions) from e
 
 
-KIND = kind_filings.Kind("ctl:", "ctd:", 1, FIRST_YEAR, lambda y: _fetch_list(y), lambda f: _fetch_filing(f))
+KIND = kind_filings.Kind("ctl:", "ctd:", 2, FIRST_YEAR, lambda y: _fetch_list(y), lambda f: _fetch_filing(f))
 _memo: tuple[int, dict[str, dict[str, dict]]] | None = None  # (collections finished when it was read, the deals)
 _collected = 0
 
@@ -134,8 +134,19 @@ def pending(deals: dict[str, dict], change: dict | None, today: date) -> dict:
     if sale and not sale["ended"] and not sale["done"] and changed < sale["signed"]:
         end = date.fromisoformat(sale["due"]) + timedelta(days=OVERDUE) if sale["due"] else date.fromisoformat(sale["day"]) + timedelta(days=SILENT)
         if today <= end:
-            out["sale"] = {k: sale[k] for k in ("buyer", "price", "pct", "due", "signed")}
+            out["sale"] = {k: sale[k] for k in ("buyer", "price", "shares", "pct", "due", "signed")}
     # after a release the rest may be too little to change the largest shareholder: the filing does not tell in a fixed place
     if pledge and not pledge["ended"] and changed <= pledge["day"] and (not pledge["until"] or pledge["until"] >= today.isoformat()):
         out["pledge"] = {"ratio": min(1.0, pledge["pledged"] / pledge["held"]), "day": pledge["day"], "holder": pledge["holder"]}
     return out
+
+
+def premium(sale: dict, quote: tuple[float, float] | None) -> float | None:
+    """The contract's price as a multiple of today's; ``quote``: (price, number of shares). None if one is
+    unknown or the number of shares has changed since (a split), as the prices are then not comparable. Pure function."""
+    if not quote or not sale["price"] or not sale["shares"] or not sale["pct"]:
+        return None
+    price, shares = quote
+    if not price or not 0.8 < sale["shares"] / (sale["pct"] / 100) / shares < 1.25:
+        return None
+    return sale["price"] / price

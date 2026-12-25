@@ -36,7 +36,7 @@ import lxml.html
 import numpy as np
 
 from .. import db
-from . import kr_control, kr_owner, refresh
+from . import kr_control, kr_owner, kr_returns, refresh
 from .kr_returns import NAVER_API, _http, _num
 
 log = logging.getLogger(__name__)
@@ -300,7 +300,10 @@ def corrected(code: str, own: dict) -> dict:
     """The table with a change of the largest shareholder that it may not show yet, and what the filings
     tell about that stake."""
     today, change = date.today(), kr_owner.change(code)
-    return kr_owner.apply(own, change, today) | kr_control.pending(kr_control.deals(code), change, today)
+    deals = kr_control.pending(kr_control.deals(code), change, today)
+    if "sale" in deals:
+        deals["sale"]["times"] = kr_control.premium(deals["sale"], kr_returns.quote(code))
+    return kr_owner.apply(own, change, today) | deals
 
 
 def _collect_filings(source, codes5: set[str]) -> None:
@@ -694,9 +697,11 @@ def signals(code: str, structure: dict | None, own: dict | None) -> list[dict]:
             add("loop", "순환출자", True, " → ".join(names[c] for c in loops[0] + loops[0][:1]),
                 "계열사끼리 고리 모양으로 지분을 갖고 있어, 적은 지분으로 그룹 전체를 지배하는 구조예요.")
     if own and (sale := own.get("sale")):
-        terms = [sale["buyer"], sale["price"] and f"주당 {sale['price']:,.0f}원", sale["due"] and f"{sale['due']} 예정"]
+        times = sale.get("times")
+        compared = f"(현재가의 {times:.{1 if times >= 2 else 2}f}배)" if times else ""
+        terms = [f"주당 {sale['price']:,.0f}원{compared}" if sale["price"] else sale["buyer"], sale["due"] and f"{sale['due']} 예정"]
         add("sale", "최대주주 매각 계약", True, " · ".join(t for t in terms if t),
-            "최대주주가 지분을 팔기로 계약했어요. 이 가격은 최대주주 지분에 붙은 값이고, 일반주주의 주식도 같은 값에 사 준다는 뜻이 아니에요. 계약은 바뀌거나 취소될 수 있어요.")
+            f"사는 쪽: {sale['buyer']}. 이 가격은 최대주주 지분에 붙은 값이고, 일반주주의 주식도 같은 값에 사 준다는 뜻이 아니에요. 계약은 바뀌거나 취소될 수 있어요.")
     if own and (pledge := own.get("pledge")):
         add("pledge", "최대주주 주식 담보", True, f"가진 주식의 {int(pledge['ratio'] * 100)}% · {pledge['day']} 공시",
             "빚의 담보로 잡힌 주식이에요. 담보가 모두 넘어가면 최대주주가 바뀔 수 있을 만큼 많을 때만 회사가 공시해요. 주가가 크게 내리면 담보 주식이 시장에 팔려 더 내릴 수 있어요.")

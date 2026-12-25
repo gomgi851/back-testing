@@ -349,6 +349,15 @@ def stored_at(key: str) -> float | None:
     return json.loads(raw).get("t") if raw else None
 
 
+def quote(code: str) -> tuple[float, float] | None:
+    """(price, number of common shares) from the stored list, None if that is older than a week."""
+    at = stored_at("universe")
+    if not at or time.time() - at > 7 * 86400:
+        return None
+    u = next((u for u in _stale("universe") or [] if u["code"] == code), None)
+    return (u["price"], u["market_cap"] / u["price"]) if u and u["price"] and u["market_cap"] else None
+
+
 def _stale(key: str) -> object | None:
     """Cached data regardless of age (fallback when a refresh fails)."""
     raw = db.kv_get(f"krr:{key}")

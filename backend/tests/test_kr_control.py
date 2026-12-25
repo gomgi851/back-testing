@@ -16,7 +16,7 @@ SALE = [
     ["3. 변경예정 최대주주 -변경 예정일자", "2026-10-30", "2026-12-30"],  # of the correction
     ["1. 계약 당사자", "-양도인", "박관호", "회사와의 관계", "변경 전 최대주주"], ["-양수인", "네오펄스㈜", "회사와의 관계", "변경예정 최대주주"],
     ["2. 계약 내역", "양수도 주식수(주)", "13,350,738"], ["1주당 가액(원)", "68,910"], ["양수도 대금(원)", "920,000,000,000"],
-    ["3. 변경예정 최대주주", "네오펄스㈜"], ["-변경 예정일자", "2026-12-30"], ["-예정 소유비율(%)", "40.25"], ["4. 계약일자", "2026-06-30"],
+    ["3. 변경예정 최대주주", "네오펄스㈜"], ["-변경 예정일자", "2026-12-30"], ["-예정 소유주식수(주)", "13,663,791"], ["-예정 소유비율(%)", "40.25"], ["4. 계약일자", "2026-06-30"],
 ]
 
 
@@ -42,7 +42,7 @@ def _filing(day="2026-12-22", ended=False, **fields):
 
 def test_sale():
     d = C.parse_document(_page(SALE), "sale", False)
-    assert d == {"buyer": "네오펄스", "price": 68910.0, "pct": 40.25, "due": "2026-12-30", "signed": "2026-06-30", "done": False}
+    assert d == {"buyer": "네오펄스", "price": 68910.0, "shares": 13663791.0, "pct": 40.25, "due": "2026-12-30", "signed": "2026-06-30", "done": False}
     for reason, done in (("잔금 지급 완료 및 거래 종결", True), ("거래종결 예정일 변경", False), ("잔금 지급 완료 예정일 변경", False)):
         assert C.parse_document(_page([["3. 정정사유", reason]] + SALE), "sale", False)["done"] is done
     assert C.parse_document("", "sale", True) == {}
@@ -92,7 +92,7 @@ def test_one_source_down_does_not_stop_the_other(monkeypatch):
 
 
 def test_what_still_stands():
-    sale = _filing(buyer="네오펄스", price=68910.0, pct=40.25, due="2026-12-30", signed="2026-06-30", done=False)
+    sale = _filing(buyer="네오펄스", price=68910.0, shares=13663791.0, pct=40.25, due="2026-12-30", signed="2026-06-30", done=False)
     assert C.pending({"sale": sale | {"done": True}}, None, TODAY) == {}
     assert C.pending({"sale": sale}, None, TODAY)["sale"]["buyer"] == "네오펄스"
     assert C.pending({"sale": sale}, {"date": "2026-12-20"}, TODAY) == {}  # done
@@ -107,8 +107,27 @@ def test_what_still_stands():
     assert C.pending({"pledge": pledge | {"ended": True}}, None, TODAY) == {}
 
 
+def test_premium():
+    sale = {"price": 68910.0, "shares": 13663791.0, "pct": 40.25}
+    assert C.premium(sale, (16630.0, 33950000.0)) == pytest.approx(4.14, abs=0.01)
+    assert C.premium(sale, (3326.0, 169750000.0)) is None  # split five for one since then
+    assert C.premium(sale, None) is None and C.premium(sale | {"price": None}, (16630.0, 33950000.0)) is None
+
+
+def test_quote(monkeypatch):
+    R = G.kr_returns
+    monkeypatch.setattr(R, "_stale", lambda key: [{"code": "112040", "price": 16630.0, "market_cap": 564600000000.0}, {"code": "000001", "price": 0.0, "market_cap": 1.0}])
+    monkeypatch.setattr(R, "stored_at", lambda key: R.time.time() - 3600)
+    assert R.quote("112040") == (16630.0, pytest.approx(33950691, abs=1)) and R.quote("000001") is None and R.quote("999999") is None
+    monkeypatch.setattr(R, "stored_at", lambda key: R.time.time() - 30 * 86400)
+    assert R.quote("112040") is None
+
+
 def test_signals():
     own = {"float": 60.0, "sale": {"buyer": "네오펄스", "price": 68910.0, "due": None}, "pledge": {"ratio": 0.999, "day": "2026-12-22"}}
     found = {s["key"]: s for s in G.signals("112040", None, own)}
-    assert found["sale"]["value"] == "네오펄스 · 주당 68,910원" and found["sale"]["status"] == "warn"
+    assert found["sale"]["value"] == "주당 68,910원" and "네오펄스" in found["sale"]["why"] and found["sale"]["status"] == "warn"
+    for times, text in ((4.14, "4.1"), (1.078, "1.08")):
+        now = G.signals("112040", None, {"sale": own["sale"] | {"times": times}})
+        assert now[0]["value"] == f"주당 68,910원(현재가의 {text}배)"
     assert found["pledge"]["value"] == "가진 주식의 99% · 2026-12-22 공시" and found["pledge"]["status"] == "warn"
