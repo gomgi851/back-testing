@@ -131,7 +131,7 @@ export default function ValuePage({ active, t }: { active: boolean; t: ChartThem
       ) : (
         <Panel
           title="비교"
-          note="재무제표는 Yahoo Finance 연간 자료(최근 4~5개 회계연도)예요. 내재가치는 오너 어닝을 10년 성장 + 영구 성장으로 할인한 값(할인율 10%)이고, 아래 상세에서 가정을 바꿔 볼 수 있어요. 은행·보험은 부채 항목을 빼고 봅니다."
+          note="재무제표는 Yahoo Finance 연간 자료(최근 4~5개 회계연도)예요. PER과 PBR도 마지막 회계연도 기준이라, 최근 4개 분기를 쓰는 종목 찾기와 다를 수 있어요. 내재가치는 오너 어닝을 10년 성장 + 영구 성장으로 할인한 값(할인율 10%)이고, 아래 상세에서 가정을 바꿔 볼 수 있어요. 은행·보험은 부채 항목을 빼고 봅니다."
         >
           <div className="table-wrap">
             <table className="tbl value-tbl clickable">

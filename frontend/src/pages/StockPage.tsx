@@ -200,10 +200,11 @@ export default function StockPage({ active, t }: { active: boolean; t: ChartThem
   )
 }
 
-type Metric = 'pbr' | 'roe' | 'return_yield'
+type Metric = 'pbr' | 'per' | 'roe' | 'return_yield'
 const times = (v: number) => `${v.toFixed(2)}배`
 const METRICS: { key: Metric; label: string; show: (v: number) => string; low: boolean }[] = [
   { key: 'pbr', label: 'PBR', show: times, low: true },
+  { key: 'per', label: 'PER', show: (v) => `${v.toFixed(1)}배`, low: true },
   { key: 'roe', label: '3년 ROE', show: (v) => pct(v), low: false },
   { key: 'return_yield', label: '환원수익률', show: (v) => pct2(v), low: false },
 ]
@@ -257,13 +258,13 @@ function Standing({
   return (
     <section className="stock-standing" aria-label="다른 상장사와 비교한 위치">
       {METRICS.map((m) => (
-        <Strip key={m.key} m={m} value={row[m.key]} all={all.companies} />
+        <Strip key={m.key} m={m} value={row[m.key]} none={m.key === 'per' && (row.roe_recent ?? 0) < 0 ? '적자' : '값 없음'} all={all.companies} />
       ))}
     </section>
   )
 }
 
-function Strip({ m, value, all }: { m: (typeof METRICS)[number]; value: number | null; all: ScreenCompany[] }) {
+function Strip({ m, value, none, all }: { m: (typeof METRICS)[number]; value: number | null; none: string; all: ScreenCompany[] }) {
   const values = useMemo(() => all.flatMap((c) => c[m.key] ?? []).sort((a, b) => a - b), [all, m.key])
   if (!values.length) return null
   const at = (q: number) => values[Math.round((values.length - 1) * q)]
@@ -288,7 +289,7 @@ function Strip({ m, value, all }: { m: (typeof METRICS)[number]; value: number |
       </div>
       <span className="stand-place">
         {value == null ? (
-          '값 없음'
+          none
         ) : (
           <>
             {m.low ? '낮은' : '높은'} 순 <b>{place}</b> / {values.length}
