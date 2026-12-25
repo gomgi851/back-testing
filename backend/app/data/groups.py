@@ -77,10 +77,17 @@ GROUPS: dict[str, dict] = {
         "004800", "298040", "298020", "298000", "094280", "487570", "298050", "002780"]},
     "youngpoong": {"name": "영풍·고려아연", "root": "000670", "members": [
         "000670", "010130", "007810", "051370", "033170"]},
+    "shinsegae": {"name": "신세계·이마트", "root": "004170", "members": ["004170", "139480", "031430", "037710", "035510"]},
+    "gs": {"name": "GS", "root": "078930", "members": ["078930", "007070", "499790", "006360", "317400", "001250", "145020", "002170"]},
+    # without 아시아나항공, which 대한항공 took over on 2026-12-17: its shares are only waiting to be exchanged.
+    "hanjin": {"name": "한진", "root": "180640", "members": [
+        "180640", "003490", "272450", "298690", "002320", "005430", "267850"]},
+    "hdept": {"name": "현대백화점", "root": "005440", "members": [
+        "005440", "069960", "020000", "453340", "126560", "013890", "079430", "000430", "090850", "041440", "052260"]},
 }
 GROUP_OF = {c: g for g, v in GROUPS.items() for c in v["members"]}
 KOSDAQ = {"041510", "009520", "131970", "060370", "417200", "078020", "322180", "035760", "253450", "051500", "311690",
-          "033170", "051370", "010470"}
+          "033170", "051370", "010470", "041440", "052260", "090850", "145020"}
 
 # Holder names in filings that differ from the listed name on Naver.
 ALIASES = {
@@ -94,6 +101,8 @@ ALIASES = {
     "에이치디현대": "267250", "현대중공업지주": "267250",
     "포스코홀딩스": "005490", "POSCO홀딩스": "005490", "포스코": "005490", "롯데지주": "004990",
     "엘에스일렉트릭": "010120", "LS일렉트릭": "010120", "에이치에스효성": "487570",
+    "삼양통상": "002170", "에스와이티에스": "002170",
+    "아시아나항공": "003490",  # merged into it on 2026-12-17; filings from before still name it
 }
 # Unlisted affiliates between listed ones: {name: [(owner, its stake %), ...]}, largest owner first. An
 # owner is a listed code, another name in this table, or PEOPLE (the family's combined stake). The
@@ -130,6 +139,12 @@ UNLISTED: dict[str, list[tuple[str, float | None]]] = {  # None: owner known, st
     "CJ올리브영": [("001040", 51.15), (PEOPLE, 25.5)],  # Lee family; the rest is treasury stock
     "와이피씨": [("000670", 100.0)],
     "테라닉스": [("007810", 56.52)],
+    "SSG닷컴": [("139480", 65.11), ("004170", 34.89)],
+    "신세계몰": [("139480", 65.11), ("004170", 34.89)],
+    "아프로디테홀딩스": [("078930", 26.32)],  # through 디오네: 42.11% x 62.5%; CBC holds another 42.11%
+    "GS에너지": [("078930", 100.0)],
+    "GS칼텍스": [("GS에너지", 50.0)],  # Chevron owns the other half
+    "현대홈쇼핑지주": [("005440", 100.0)],
 }
 # Large unlisted affiliates, or ones whose listing is in the news, added to the diagram per group.
 NOTABLE = {
@@ -143,6 +158,8 @@ NOTABLE = {
     "posco": ["포스코이앤씨"],
     "ls": ["에식스솔루션즈", "LS MnM"],
     "cj": ["CJ올리브영"],
+    "shinsegae": ["SSG닷컴", "신세계몰"],
+    "gs": ["GS칼텍스"],
 }
 # {name, or code of a listed company: (short status or None, what happened, date of the report, source)}
 NEWS: dict[str, tuple[str | None, str, str, str]] = {
@@ -180,10 +197,35 @@ NEWS: dict[str, tuple[str | None, str, str, str]] = {
                "2026-09-18", "https://www.ppss.kr/news/articleView.html?idxno=311541"),
     "000150": (None, "2026년 7월 31일 SK와 SK실트론 지분 70.6%를 2조 3,000억원에 사는 계약을 맺었어요.",
                "2026-09-21", "https://www.ibtomato.com/ExternalView.aspx?type=1&no=19584"),
+    "180640": ("경영권 분쟁", "2026년 11월 호반그룹이 최대주주가 됐다가, 12월 10일 조원태 회장 측이 21.07%로 다시 앞섰어요. 호반그룹은 20.71%를 갖고 있어요.",
+               "2026-12-14", "https://www.hansbiz.co.kr/news/articleView.html?idxno=893499"),
+    "003490": (None, "2026년 12월 17일 아시아나항공을 합치고 통합 대한항공으로 출범했어요.",
+               "2026-12-25", "https://edaily.co.kr/News/Read?mediaCodeNo=257&newsId=01315286645682128"),
+    "298690": ("합병 예정", "진에어가 에어부산과 에어서울을 흡수해요. 합병기일은 2027년 3월 16일이고, 주주는 진에어 새 주식을 받아요.",
+               "2026-12-17", "https://news.jkn.co.kr/post/1171767"),
+    "139480": ("중복상장 해소", "신세계푸드 주식을 모두 바꿔 와 완전 자회사로 만들었고, 신세계푸드는 2026년 8월 11일 상장폐지됐어요.",
+               "2026-08-11", "https://news.nate.com/view/20260811n29395"),
+    "SSG닷컴": ("계열분리", "2026년 8월 이마트와 신세계가 외부 투자자 지분 30%를 1조 2,711억원에 사들였고, 12월 1일 신세계몰을 떼어냈어요. 두 회사가 서로 가진 지분을 맞바꿔 정리하는 방안이 거론돼요.",
+              "2026-12-21", "https://www.thebell.co.kr/front/newsview.asp?key=202612171414306360102487"),
+    "신세계몰": (None, "2026년 12월 1일 SSG닷컴에서 갈라져 나온 패션·뷰티 쇼핑몰이에요. 이마트와 신세계의 지분율은 SSG닷컴과 같아요.",
+              "2026-12-21", "https://www.thebell.co.kr/front/newsview.asp?key=202612171414306360102487"),
+    "아프로디테홀딩스": (None, "휴젤을 사려고 만든 회사예요. GS그룹이 62.5%를 가진 디오네와 사모펀드 CBC그룹이 42.11%씩 갖고 있어요.",
+                 "2025-09-17", "https://www.asiatime.co.kr/article/20250917500302"),
+    "현대홈쇼핑지주": ("합병 예정", "현대홈쇼핑이 상장폐지된 뒤 투자 부문을 떼어 만든 회사예요. 현대지에프홀딩스가 2027년 2월 23일 합치면 한섬과 현대퓨처넷은 직접 자회사가 돼요.",
+                "2026-12-18", "https://www.etoday.co.kr/news/view/2662725"),
 }
-UNLISTED_ALIASES = {"에이치디현대사이트솔루션": "HD현대사이트솔루션"}
-_NOT_PEOPLE = {"씨케이", "에이치씨"}  # company names that look like a person's
+UNLISTED_ALIASES = {"에이치디현대사이트솔루션": "HD현대사이트솔루션", "Aphrodite Acquisition Holdings LLC": "아프로디테홀딩스"}
+_NOT_PEOPLE = {"씨케이", "에이치씨", "호반"}  # company names that look like a person's
 _FOUNDATION = ("재단", "학원", "장학", "대학", "복지", "문화", "학술원")
+
+# A change of the largest shareholder that the source has not picked up: {code: (first holder in the
+# source's old table, [(name, shares, %) of the new side], its total %)}. From the filing of 2026-12-11.
+NEW_MAJOR = {
+    "180640": ("호반건설", [
+        ("조원태", 4191745, 6.28), ("조현민", 3839470, 5.75), ("대한항공 자가보험", 1516129, 2.27), ("정석인하학원", 1337479, 2.0),
+        ("이명희", 1218712, 1.83), ("대한항공사우회", 725578, 1.09), ("정석물류학술재단", 680025, 1.02),
+        ("한진칼 사내근로복지기금", 440044, 0.66), ("일우재단", 107461, 0.16)], 21.07),
+}
 
 
 # ------------------------------------------------------------------------------ fetch & parse
@@ -259,7 +301,18 @@ _wise = threading.Semaphore(3)  # at most 3 requests at a time to the source
 
 
 def ownership(code: str) -> dict:
-    return _through_cache(f"own:{code}", OWN_TTL, lambda: _fetch_ownership(code))
+    return _with_new_major(code, _through_cache(f"own:{code}", OWN_TTL, lambda: _fetch_ownership(code)))
+
+
+def _with_new_major(code: str, own: dict) -> dict:
+    """The table with the filed new largest shareholder, until the source shows it or a larger stake of the old one."""
+    old, side, total = NEW_MAJOR.get(code, (None, [], 0.0))
+    if not own["major"] or own["major"][0]["name"] != old or (own["major_total"] or 0) >= total:
+        return own
+    names = {name for name, _, _ in side} | {"김현모"}  # the source lists the insurance fund under this name
+    return {"major": [{"name": n, "shares": float(s), "pct": p, "date": "26/12/10"} for n, s, p in side],
+            "others": own["major"] + [h for h in own["others"] if h["name"] not in names],
+            "major_total": total, "float": round(100 - total, 2)}
 
 
 def renew_ownership(code: str) -> None:
