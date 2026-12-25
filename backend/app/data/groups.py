@@ -699,9 +699,8 @@ def signals(code: str, structure: dict | None, own: dict | None) -> list[dict]:
     if own and (sale := own.get("sale")):
         times = sale.get("times")
         compared = f"(현재가의 {times:.{1 if times >= 2 else 2}f}배)" if times else ""
-        terms = [f"주당 {sale['price']:,.0f}원{compared}" if sale["price"] else sale["buyer"], sale["due"] and f"{sale['due']} 예정"]
-        add("sale", "최대주주 매각 계약", True, " · ".join(t for t in terms if t),
-            f"사는 쪽: {sale['buyer']}. 이 가격은 최대주주 지분에 붙은 값이고, 일반주주의 주식도 같은 값에 사 준다는 뜻이 아니에요. 계약은 바뀌거나 취소될 수 있어요.")
+        add("sale", "최대주주 매각 계약", True, f"주당 {sale['price']:,.0f}원{compared}" if sale["price"] else sale["buyer"],
+            f"사는 쪽: {sale['buyer']}{', 예정일: ' + sale['due'] if sale['due'] else ''}. 이 가격은 최대주주 지분에 붙은 값이고, 일반주주의 주식도 같은 값에 사 준다는 뜻이 아니에요. 계약은 바뀌거나 취소될 수 있어요.")
     if own and (pledge := own.get("pledge")):
         add("pledge", "최대주주 주식 담보", True, f"가진 주식의 {int(pledge['ratio'] * 100)}% · {pledge['day']} 공시",
             "빚의 담보로 잡힌 주식이에요. 담보가 모두 넘어가면 최대주주가 바뀔 수 있을 만큼 많을 때만 회사가 공시해요. 주가가 크게 내리면 담보 주식이 시장에 팔려 더 내릴 수 있어요.")
