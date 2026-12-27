@@ -1,4 +1,4 @@
-import { useId, useState, type CSSProperties, type ReactNode } from 'react'
+import { useId, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { SeriesResult } from '../api'
 
 export const pfVar = (color: string) => ({ '--pf': color }) as CSSProperties
@@ -52,14 +52,25 @@ export function Seg<T extends string>({
   onChange: (v: T) => void
   label: string
 }) {
+  const on = Math.max(0, options.findIndex(([v]) => v === value))
+  // one tab stop for the group; the arrow keys move the choice, as in a native radio group
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key]
+    if (!step) return
+    e.preventDefault()
+    const next = (on + step + options.length) % options.length
+    onChange(options[next][0])
+    ;(e.currentTarget.children[next] as HTMLElement).focus()
+  }
   return (
-    <div className="segmented small" role="radiogroup" aria-label={label}>
-      {options.map(([v, text]) => (
+    <div className="segmented small" role="radiogroup" aria-label={label} onKeyDown={onKeyDown}>
+      {options.map(([v, text], i) => (
         <button
           key={v}
           type="button"
           role="radio"
           aria-checked={value === v}
+          tabIndex={i === on ? 0 : -1}
           className={value === v ? 'on' : ''}
           onClick={() => onChange(v)}
         >

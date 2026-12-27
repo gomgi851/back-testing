@@ -2043,7 +2043,6 @@ h4.fix-gap {
 }
 :is([id^='fix-'], [id^='rule-']) {
   scroll-margin-top: calc(var(--topbar-h) + 12px);
-  outline: none;
 }
 .issue-go {
   display: flex;
