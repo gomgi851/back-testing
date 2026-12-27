@@ -2435,6 +2435,9 @@ h4.fix-gap {
   .fix-cond.head {
     display: none;
   }
+  .fix-bars span {
+    padding-inline: 4px;
+  }
   .fix-when {
     position: static;
     width: auto;
