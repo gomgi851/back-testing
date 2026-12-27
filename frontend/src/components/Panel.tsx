@@ -4,11 +4,11 @@ import type { SeriesResult } from '../api'
 export const pfVar = (color: string) => ({ '--pf': color }) as CSSProperties
 
 /** ``note`` (how the numbers are made) stays folded behind the ⓘ button. */
-export function Panel({ title, aside, children, note }: { title: string; aside?: ReactNode; children: ReactNode; note?: ReactNode }) {
+export function Panel({ title, aside, children, note, id: anchor }: { title: string; aside?: ReactNode; children: ReactNode; note?: ReactNode; id?: string }) {
   const [open, setOpen] = useState(false)
   const id = useId()
   return (
-    <section className="panel">
+    <section className="panel" id={anchor} tabIndex={anchor ? -1 : undefined}>
       <div className="panel-head">
         <h3>
           {title}

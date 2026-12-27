@@ -100,7 +100,7 @@ function Values({ rows, max, unit = '%' }: { rows: [label: string, v: number, me
         <div key={label}>
           <dt>{label}</dt>
           <dd>
-            <i className={me ? 'me' : ''} style={{ width: `${(v / max) * 78}%` }} />
+            <i className={me ? 'me' : ''} style={{ width: `${(v / max) * 100}%` }} />
             <b>
               {v.toLocaleString('ko-KR')}
               {unit}
@@ -175,7 +175,7 @@ function Causes() {
           <Bars
             rows={[
               { label: '100억 원을 배당하면', parts: [{ v: 30, text: '대주주 30억', tone: 'me' }, { v: 70, text: '일반주주 70억' }] },
-              { label: '회사에 쌓아 두면', parts: [{ v: 100, text: '회사에 남는 100억, 쓸 곳은 경영권자가 정함' }] },
+              { label: '회사에 쌓아 두면', parts: [{ v: 100, text: '회사에 남는 100억, 쓸 곳은 경영진이 정함' }] },
             ]}
           />
           <p>
@@ -204,8 +204,8 @@ function Causes() {
 }
 
 const MERITZ = { symbol: '138040.KS', name: '메리츠금융지주', tag: 'KOSPI' }
-// announced after the close on 11-21 and limit-up from the open on 11-22, so this is the first day anyone could buy
-const BUYABLE = '2022-11-23'
+// announced after the close on 11-21 and limit-up from the open on 11-22, when few could buy
+const COMPARE_FROM = '2022-11-23'
 
 function MeritzChart({ t }: { t: ChartTheme }) {
   const [r, setR] = useState<BacktestResult | null>(null)
@@ -216,7 +216,7 @@ function MeritzChart({ t }: { t: ChartTheme }) {
       {
         portfolios: [{ name: MERITZ.name, allocations: [{ symbol: MERITZ.symbol, weight: 100 }] }],
         benchmarks: ['^KS11'],
-        start: BUYABLE,
+        start: COMPARE_FROM,
         end: null,
         initial_amount: 10_000_000,
         contribution_amount: 0,
@@ -236,7 +236,7 @@ function MeritzChart({ t }: { t: ChartTheme }) {
     <div className="sub-chart">
       <div className="sub-chart-head">
         <h4>상한가 다음 날 1,000만 원을 샀다면</h4>
-        <button type="button" className="ghost-btn sm" onClick={() => sendToBacktest({ name: MERITZ.name, assets: [MERITZ], start: BUYABLE })}>
+        <button type="button" className="ghost-btn sm" onClick={() => sendToBacktest({ name: MERITZ.name, assets: [MERITZ], start: COMPARE_FROM })}>
           백테스트
         </button>
       </div>
@@ -262,8 +262,9 @@ function MeritzChart({ t }: { t: ChartTheme }) {
 function Meritz({ t }: { t: ChartTheme }) {
   return (
     <Panel
+      id="fix-meritz"
       title="메리츠가 한 일: 상장사 셋을 하나로"
-      note="지분율은 2022년 11월 발표와 2023년 4월 편입을 마친 때 기준이에요. 그 밖의 주주에는 자사주도 들어 있어요. 인터뷰에서는 조정호 회장 지분을 79%에서 47%로 말했지만, 여기서는 보도된 75.8%와 46.9%를 썼어요. 사업회사 몫은 지분율을 단순히 곱한 값이라 이것만으로 이익이나 손해를 가릴 수는 없어요. 교환한 주식은 1주 미만을 돈으로 주기 전 계산이에요. 발표는 2022년 11월 21일 장이 끝난 뒤 나왔고 22일은 개장하자마자 상한가여서, 차트는 23일 종가에 산 값이에요. 세금은 빼지 않았어요. 주가에는 실적과 업황도 함께 들어 있어 구조 개편만의 효과가 아니에요."
+      note="지분율은 2022년 11월 발표와 2023년 4월 편입을 마친 때 기준이에요. 그 밖의 주주에는 자사주도 들어 있어요. 인터뷰에서는 조정호 회장 지분을 79%에서 47%로 말했지만, 여기서는 보도된 75.8%와 46.9%를 썼어요. 사업회사 몫은 지분율을 단순히 곱한 값이라 이것만으로 이익이나 손해를 가릴 수는 없어요. 교환한 주식은 1주 미만을 돈으로 주기 전 계산이에요. 발표는 2022년 11월 21일 장이 끝난 뒤 나왔고 22일은 개장하자마자 상한가라 사기 어려웠어서, 차트는 23일 종가에 산 값이에요. 교환 주식의 값은 21일 종가로 셈한 것이라 실제로 교환한 날의 손익과 달라요. 세금은 빼지 않았어요. 주가에는 실적과 업황도 함께 들어 있어 구조 개편만의 효과가 아니에요."
     >
       <div className="fix-cols">
         <figure>
@@ -310,6 +311,81 @@ function Meritz({ t }: { t: ChartTheme }) {
         </figure>
       </div>
 
+      <div className="fix-cols fix-gap">
+        <article>
+          <h4>기존 주주는 무엇을 받았나</h4>
+          <Figures
+            head={['1주를 내면', '받는 지주 주식', '내준 값', '받은 값']}
+            rows={[
+              ['화재', '1.2657주', '35,700원', '33,858원'],
+              ['증권', '0.1607주', '4,520원', '4,300원'],
+            ]}
+          />
+          <p>
+            발표일 종가로 치면 두 회사 모두 받는 주식의 값이 5%쯤 낮았어요. 비율은 법이 정한 방식으로 계산했고, 김용범 부회장은 증권업의 낮은 평가를 혼자 벗어나기보다 합친 뒤 재평가를 노리는
+            편이 낫다고 설명했어요. 비율이 공정한지와 합친 뒤 주가가 오를지는 따로 따져야 합니다.
+          </p>
+          <Said at="24:35" />
+        </article>
+        <article>
+          <h4>조정호 회장의 몫</h4>
+          <Figures
+            head={['', '합치기 전', '합친 뒤']}
+            rows={[
+              ['지주', '75.8%', '46.9%'],
+              ['화재', '45.1%', '46.9%'],
+              ['증권', '40.5%', '46.9%'],
+            ]}
+          />
+          <p>
+            지주 지분은 크게 줄었지만, 지주를 거쳐 가진 화재와 증권의 몫은 오히려 조금 늘었어요. 그 뒤 자사주를 사서 없애면서 지주 지분은 2026년 3월 57.84%로 올라왔습니다.
+          </p>
+        </article>
+        <article id="fix-flow" tabIndex={-1}>
+          <h4>왜 합쳤나</h4>
+          <ol className="fix-path">
+            <li>화재 이익</li>
+            <li>이듬해 3월 배당</li>
+            <li>증권 유상증자</li>
+            <li>투자</li>
+          </ol>
+          <p>
+            화재의 여윳돈을 증권의 투자 기회로 옮기는 데 10개월에서 1년이 걸렸어요. 계열사끼리 거래할 때마다 어느 쪽 주주에게 불리하지 않은지도 따져야 했고요. 지주가 100%를 가지면 이
+            과정이 짧아지고, 서로 다른 상장사 주주끼리 부딪칠 일도 줄어듭니다.
+          </p>
+          <Said at="15:38" />
+        </article>
+        <article id="fix-payout" tabIndex={-1}>
+          <h4>순이익 중 주주에게 돌려준 비율</h4>
+          <Values
+            max={100}
+            rows={[
+              ['2022년에 발표한 원칙', 50],
+              ['2023년', 51.2, true],
+              ['2024년', 53.1, true],
+              ['2025년', 61.7, true],
+            ]}
+          />
+          <p>주가가 쌀수록 배당보다 자사주 매입·소각을 늘린다는 원칙이에요.</p>
+          <Said at="47:26" />
+          <details className="fix-more">
+            <summary>왜 원칙으로 못 박았나</summary>
+            <Figures
+              head={['쓰는 곳', '견줘 보는 수익률']}
+              rows={[
+                ['다시 투자', '사업에서 버는 수익률'],
+                ['자사주 매입·소각', '주가가 쌀수록 높음'],
+                ['현금배당', '주주가 다른 곳에서 벌 수익률'],
+              ]}
+            />
+            <p>
+              2017년까지는 셋 중 가장 유리한 곳에 쓰면 된다고 봤어요. 그런데 2018~2020년 ROE가 좋은데도 주주 수익률이 부진하자, 주주환원을 따로 지킬 원칙으로 바꿨습니다.
+            </p>
+            <Said at="44:12" />
+          </details>
+        </article>
+      </div>
+
       <h4 className="fix-gap">승계 포기에서 합치기까지</h4>
       <ol className="fix-steps">
         <li>
@@ -333,93 +409,17 @@ function Meritz({ t }: { t: ChartTheme }) {
           <Said at="47:26" />
         </li>
       </ol>
-
-      <div className="fix-cols fix-gap">
-        <article>
-          <h4>기존 주주는 무엇을 받았나</h4>
-          <Values
-            max={126.57}
-            unit="주"
-            rows={[
-              ['화재 100주를 내면 지주', 126.57, true],
-              ['증권 100주를 내면 지주', 16.07, true],
-            ]}
-          />
-          <p>
-            발표 직전 종가로 치면 화재와 증권 주주가 받는 지주 주식은 내준 주식보다 5%쯤 쌌어요. 비율은 법이 정한 방식으로 계산했고, 김용범 부회장은 증권업의 낮은 평가를 혼자 벗어나기보다
-            합친 뒤 재평가를 노리는 편이 낫다고 설명했어요. 비율이 공정한지와 합친 뒤 주가가 오를지는 따로 따져야 합니다.
-          </p>
-          <Said at="24:35" />
-        </article>
-        <article>
-          <h4>조정호 회장의 몫</h4>
-          <Figures
-            head={['', '합치기 전', '합친 뒤']}
-            rows={[
-              ['지주', '75.8%', '46.9%'],
-              ['화재', '45.1%', '46.9%'],
-              ['증권', '40.5%', '46.9%'],
-            ]}
-          />
-          <p>
-            지주 지분은 크게 줄었지만, 지주를 거쳐 가진 화재와 증권의 몫은 오히려 조금 늘었어요. 그 뒤 자사주를 사서 없애면서 지주 지분은 2026년 3월 57.84%로 올라왔습니다.
-          </p>
-        </article>
-        <article>
-          <h4>승계했다면 남았을 지주 지분</h4>
-          <Bars
-            rows={[
-              { label: '합치기 전 75.8%를 물려주면', parts: [{ v: 30.3, text: '30.3%', tone: 'me' }, { v: 45.5, text: '세금 45.5%', tone: 'warn' }] },
-              { label: '합친 뒤 46.9%를 물려주면', parts: [{ v: 18.8, text: '18.8%', tone: 'me' }, { v: 28.1, text: '세금 28.1%', tone: 'warn' }] },
-            ]}
-          />
-          <p>세금 60%를 모두 주식으로 낸다고 가정한 값이에요. 합치면 물려줄 지배력이 크게 줄어서, 승계를 포기해야 가능한 선택이었습니다.</p>
-          <Said at="8:16" />
-        </article>
-        <article>
-          <h4>왜 합쳤나</h4>
-          <ol className="fix-path">
-            <li>화재 이익</li>
-            <li>이듬해 3월 배당</li>
-            <li>증권 유상증자</li>
-            <li>투자</li>
-          </ol>
-          <p>
-            화재의 여윳돈을 증권의 투자 기회로 옮기는 데 10개월에서 1년이 걸렸어요. 계열사끼리 거래할 때마다 어느 쪽 주주에게 불리하지 않은지도 따져야 했고요. 지주가 100%를 가지면 이
-            과정이 짧아지고, 서로 다른 상장사 주주끼리 부딪칠 일도 줄어듭니다.
-          </p>
-          <Said at="15:38" />
-        </article>
-        <article>
-          <h4>번 돈을 어디에 쓸까</h4>
-          <Figures
-            head={['쓰는 곳', '견줘 보는 수익률']}
-            rows={[
-              ['다시 투자', '사업에서 버는 수익률'],
-              ['자사주 매입·소각', '주가가 쌀수록 높음'],
-              ['현금배당', '주주가 다른 곳에서 벌 수익률'],
-            ]}
-          />
-          <p>
-            2017년까지는 셋 중 가장 유리한 곳에 쓰면 된다고 봤어요. 그런데 2018~2020년 ROE가 좋은데도 주주 수익률이 부진하자, 주주환원을 따로 지킬 원칙으로 바꿨습니다.
-          </p>
-          <Said at="44:12" />
-        </article>
-        <article>
-          <h4>순이익 중 주주에게 돌려준 비율</h4>
-          <Values
-            max={100}
-            rows={[
-              ['2022년에 발표한 원칙', 50],
-              ['2023년', 51.2, true],
-              ['2024년', 53.1, true],
-              ['2025년', 61.7, true],
-            ]}
-          />
-          <p>주가가 쌀수록 배당보다 자사주 매입·소각을 늘린다는 원칙이에요.</p>
-          <Said at="47:26" />
-        </article>
-      </div>
+      <details className="fix-more">
+        <summary>승계했다면 남았을 지주 지분</summary>
+        <Bars
+          rows={[
+            { label: '합치기 전 75.8%를 물려주면', parts: [{ v: 30.3, text: '30.3%', tone: 'me' }, { v: 45.5, text: '팔 몫 45.5%', tone: 'warn' }] },
+            { label: '합친 뒤 46.9%를 물려주면', parts: [{ v: 18.8, text: '18.8%', tone: 'me' }, { v: 28.1, text: '팔 몫 28.1%', tone: 'warn' }] },
+          ]}
+        />
+        <p>60% 세금만큼 주식을 판다고 가정한 값이에요. 합치면 물려줄 지배력이 크게 줄어서, 승계를 포기해야 가능한 선택이었습니다.</p>
+        <Said at="8:16" />
+      </details>
 
       <MeritzChart t={t} />
 
@@ -518,7 +518,7 @@ function Conditions() {
   )
 }
 
-type CaseKey = 'doosan' | 'dongwon' | 'zinc'
+export type CaseKey = 'doosan' | 'dongwon' | 'zinc'
 const CASES: [CaseKey, string][] = [
   ['doosan', '두산'],
   ['dongwon', '동원'],
@@ -534,7 +534,7 @@ function Doosan() {
           <Structure
             label="개편 전: 두산이 두산에너빌리티 30.4%를, 두산에너빌리티가 두산밥캣 46.1%를 보유. 두산로보틱스는 두산의 자회사"
             boxes={[
-              { id: 'd', x: 111, y: 0, name: '㈜두산', sub: '밥캣 실질 13.8%' },
+              { id: 'd', x: 111, y: 0, name: '㈜두산', sub: '밥캣 간접 약 14%' },
               { id: 'e', x: 0, y: 100, name: '두산에너빌리티', sub: '상장' },
               { id: 'r', x: 222, y: 100, name: '두산로보틱스', sub: '영업손실 192억' },
               { id: 'b', x: 0, y: 200, name: '두산밥캣', sub: '영업이익 1.4조' },
@@ -551,7 +551,7 @@ function Doosan() {
           <Structure
             label="처음 계획: 두산이 합병한 두산로보틱스 42%를, 두산로보틱스가 상장폐지된 두산밥캣 100%를 보유"
             boxes={[
-              { id: 'd', x: 111, y: 0, name: '㈜두산', sub: '밥캣 실질 42%' },
+              { id: 'd', x: 111, y: 0, name: '㈜두산', sub: '밥캣 간접 42%' },
               { id: 'e', x: 0, y: 100, name: '두산에너빌리티', sub: '밥캣 지분 넘김' },
               { id: 'r', x: 222, y: 100, name: '두산로보틱스', sub: '상장' },
               { id: 'b', x: 222, y: 200, name: '두산밥캣', sub: '상장폐지', kind: 'unlisted' },
@@ -564,7 +564,7 @@ function Doosan() {
           />
         </figure>
         <article>
-          <h4>㈜두산의 밥캣 실질 지분</h4>
+          <h4>천준범 부회장이 계산한 ㈜두산의 밥캣 지분</h4>
           <Values
             max={50}
             rows={[
@@ -577,10 +577,10 @@ function Doosan() {
         <article>
           <h4>메리츠와 다른 점</h4>
           <Figures
-            head={['', '사업회사에 가진 몫', '일반주주가 받는 주식']}
+            head={['', '대주주의 간접 지분', '일반주주가 받는 주식']}
             rows={[
-              ['메리츠', '화재 45→47%, 증권 41→47%', '두 회사 이익이 모이는 지주'],
-              ['두산', '밥캣 14→42%', '적자인 로보틱스'],
+              ['메리츠', '화재 45.1→46.9%, 증권 40.5→46.9%', '메리츠금융지주'],
+              ['두산', '밥캣 약 14→42%', '두산로보틱스'],
             ]}
           />
         </article>
@@ -596,7 +596,7 @@ function Doosan() {
         <Sources
           list={[
             ['교환비율·철회', 'https://news.bizwatch.co.kr/article/industry/2024/08/30/0007'],
-            ['실질 지분·공모가 계산', 'https://economist.co.kr/article/view/ecn202407230045'],
+            ['천준범 한국기업거버넌스포럼 부회장', 'https://economist.co.kr/article/view/ecn202407230045'],
             ['최종 무산', 'https://www.dailian.co.kr/news/view/1439515/'],
           ]}
         />
@@ -612,7 +612,7 @@ function Dongwon() {
         <figure>
           <figcaption>합병 전</figcaption>
           <Structure
-            label="합병 전: 김남정 부회장이 비상장 지주사 동원엔터프라이즈 68.3%를, 동원엔터프라이즈가 상장사 동원산업을 보유"
+            label="합병 전: 김남정 부회장이 비상장 지주사 동원엔터프라이즈 68.3%를, 동원엔터프라이즈가 상장사 동원산업 62.7%를 보유"
             boxes={[
               { id: 'k', x: 0, y: 0, name: '김남정 부회장', kind: 'people' },
               { id: 'h', x: 0, y: 100, name: '엔터프라이즈', sub: '비상장 지주사', kind: 'unlisted' },
@@ -621,15 +621,15 @@ function Dongwon() {
             ]}
             links={[
               ['k', 'h', '68.3%'],
-              ['h', 's'],
-              ['o', 's'],
+              ['h', 's', '62.7%'],
+              ['o', 's', '37.3%'],
             ]}
           />
         </figure>
         <figure>
           <figcaption>2022년 11월, 합병 후</figcaption>
           <Structure
-            label="합병 후: 김남정 부회장이 지주사를 겸하는 동원산업을 직접 보유. 예상 지분 43.2%"
+            label="합병 후: 김남정 부회장이 지주사를 겸하는 동원산업을 직접 43.2% 보유"
             boxes={[
               { id: 'k', x: 0, y: 0, name: '김남정 부회장', kind: 'people' },
               { id: 'o', x: 222, y: 0, name: '그 밖의 주주', kind: 'unlisted' },
@@ -653,12 +653,13 @@ function Dongwon() {
           />
         </article>
         <article>
-          <h4>합병 후 김남정 부회장 예상 지분</h4>
+          <h4>김남정 부회장의 동원산업 지분</h4>
           <Values
             max={100}
             rows={[
-              ['처음 계획', 48.43],
-              ['변경한 계획', 43.15, true],
+              ['합병 전, 지주사를 거친 간접 지분', 42.82],
+              ['처음 계획대로였다면', 48.43],
+              ['합병 직후 실제', 43.15, true],
             ]}
           />
         </article>
@@ -669,12 +670,14 @@ function Dongwon() {
           3.84에서 1대 2.70으로 낮췄습니다.
         </p>
         <p>
-          <b>결과</b> 대주주 몫을 줄인 안으로 주주총회를 통과해 2022년 11월 합병을 마쳤어요. 주주의 요구로 1주의 값을 바로잡은 사례예요.
+          <b>결과</b> 2022년 11월 합병을 마쳤고, 대주주 몫은 합병 전과 거의 같아졌어요. 처음 계획대로였다면 회사의 이익이 늘지 않아도 5%p 넘게 커졌을 몫입니다. 그 뒤 자사주를 없애면서 2024년 5월
+          59.88%가 됐어요.
         </p>
         <Sources
           list={[
             ['비율 변경', 'https://economist.co.kr/article/view/ecn202205190034'],
-            ['합병 전 지분', 'https://economist.co.kr/article/view/ecn202204260076'],
+            ['엔터프라이즈 지분', 'https://economist.co.kr/article/view/ecn202204260076'],
+            ['합병 전후 지분', 'https://kind.krx.co.kr/external/2026/03/18/001675/20260318007758/11011.htm'],
             ['합병 완료', 'https://www.dailian.co.kr/news/view/1169128/'],
           ]}
         />
@@ -764,23 +767,23 @@ function Zinc() {
   )
 }
 
-function OtherCases() {
-  const [key, setKey] = useState<CaseKey>('doosan')
+type CaseProps = { company: CaseKey; onCompany: (k: CaseKey) => void }
+function OtherCases({ company: key, onCompany }: CaseProps) {
   return (
-    <Panel title="다른 회사에서는" aside={<Seg value={key} options={CASES} onChange={setKey} label="사례" />}>
+    <Panel id="fix-cases" title="다른 회사에서는" aside={<Seg value={key} options={CASES} onChange={onCompany} label="사례" />}>
       {key === 'doosan' ? <Doosan /> : key === 'dongwon' ? <Dongwon /> : <Zinc />}
     </Panel>
   )
 }
 
 /** What Kim Yong-beom of Meritz named as causes and remedies, with the restructurings that show them. */
-export default function Fixes({ t }: { t: ChartTheme }) {
+export default function Fixes({ t, ...cases }: { t: ChartTheme } & CaseProps) {
   return (
     <>
       <Causes />
       <Meritz t={t} />
       <Conditions />
-      <OtherCases />
+      <OtherCases {...cases} />
     </>
   )
 }

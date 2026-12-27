@@ -3,7 +3,7 @@ import { fetchGroup, seenGroup, fetchGroups, fetchSplits, type GroupCompany, typ
 import { splitOption } from '../charts'
 import Discounts from '../components/Discounts'
 import EChart from '../components/EChart'
-import Fixes from '../components/Fixes'
+import Fixes, { type CaseKey } from '../components/Fixes'
 import OwnershipChart, { unlistedId } from '../components/OwnershipChart'
 import { Panel } from '../components/Panel'
 import { moneyShort, pct } from '../format'
@@ -75,6 +75,15 @@ export default function GroupsPage({ active, t }: { active: boolean; t: ChartThe
     }
   }, [active, loading])
 
+  const [company, setCompany] = useState<CaseKey>('doosan')
+  const toFix = (anchor: string, c?: CaseKey) => {
+    if (c) setCompany(c)
+    const el = document.getElementById(anchor)
+    if (el instanceof HTMLDetailsElement) el.open = true
+    el?.scrollIntoView({ block: 'start' })
+    el?.focus({ preventScroll: true })
+  }
+
   const [sort, setSort] = useState<SortKey>('cap')
   const pick = (g: string, company: string | null = null) => {
     setId(g)
@@ -115,8 +124,8 @@ export default function GroupsPage({ active, t }: { active: boolean; t: ChartThe
       {view === 'splits' && <Splits active={active} t={t} />}
       {view === 'issues' && (
         <>
-          <Issues rows={rows} toSplits={() => setView('splits')} toGroup={pick} />
-          <Fixes t={t} />
+          <Issues rows={rows} toSplits={() => setView('splits')} toGroup={pick} toFix={toFix} />
+          <Fixes t={t} company={company} onCompany={setCompany} />
           <Rules />
         </>
       )}
@@ -614,22 +623,25 @@ function Splits({ active, t }: { active: boolean; t: ChartTheme }) {
 }
 
 /** The usual complaints about Korean stocks, each with a number from the tables above. */
-function Issues({ rows, toSplits, toGroup }: { rows: GroupRow[]; toSplits: () => void; toGroup: (id: string) => void }) {
+type IssuesProps = { rows: GroupRow[]; toSplits: () => void; toGroup: (id: string) => void; toFix: (anchor: string, company?: CaseKey) => void }
+function Issues({ rows, toSplits, toGroup, toFix }: IssuesProps) {
   const ready = rows.filter((r) => r.ready)
   const max = (f: (r: GroupRow) => number) => (ready.length ? ready.reduce((a, b) => (f(b) > f(a) ? b : a)) : null)
   const dup = max((r) => r.double_counted ?? 0)
   const gap = max((r) => (r.head ? (r.control ?? 0) - (r.family_look_through ?? 0) : -1))
   const hold = ready.filter((r) => (r.root?.listed_ratio ?? 0) > 1)
   const loop = ready.filter((r) => r.loops)
-  const items: { title: string; fact: string | null; text: string; check: string; more?: { label: string; go: () => void } }[] = [
+  const items: { title: string; fact: string | null; text: string; check: string; fix: [label: string, anchor: string, company?: CaseKey]; more?: { label: string; go: () => void } }[] = [
     {
       title: '중복상장',
+      fix: ['메리츠 사례 보기', 'fix-meritz'],
       fact: dup && `${dup.name} 그룹 시총의 ${share(dup.double_counted)}가 계열사끼리 가진 몫`,
       text: '모회사와 자회사가 함께 상장돼 같은 이익이 두 번 거래돼요. 자회사 주식을 직접 살 수 있으니 모회사를 살 이유가 줄어듭니다.',
       check: '모회사를 살 때는 이익이 어느 회사에서 나오는지, 자회사를 직접 사는 것보다 나은지 비교해 보세요.',
     },
     {
       title: '지주사 할인',
+      fix: ['메리츠가 합친 이유 보기', 'fix-flow'],
       fact: hold.length ? `상장 지분 가치보다 시총이 작은 대표 회사: ${hold.map((r) => r.root!.name).join(', ')}` : null,
       text: '지주사 시가총액이 가진 지분의 가치보다 낮은 경우가 많아요. 자회사 돈을 마음대로 쓸 수 없고, 팔 계획이 없는 지분이라 시장이 깎아서 봅니다.',
       check: '할인 폭만 보고 사기보다 배당, 자사주 소각처럼 할인이 줄어들 계기가 있는지 보세요.',
@@ -637,18 +649,21 @@ function Issues({ rows, toSplits, toGroup }: { rows: GroupRow[]; toSplits: () =>
     },
     {
       title: '적은 지분으로 큰 지배',
+      fix: ['두산 사례 보기', 'fix-cases', 'doosan'],
       fact: gap && gap.head ? `${gap.name}: 지배 ${p1(gap.control)}, 개인 실질 ${p1(gap.family_look_through)}` : null,
       text: '계열사 지분을 거치면 적은 돈으로 많은 의결권을 쓸 수 있어요. 지배주주의 이익과 일반주주의 이익이 갈릴 수 있는 지점입니다.',
       check: '합병 비율, 내부거래, 유상증자처럼 이해가 엇갈리는 결정을 회사가 과거에 어떻게 했는지 확인해 보세요.',
     },
     {
       title: '순환출자',
+      fix: ['고려아연 사례 보기', 'fix-cases', 'zinc'],
       fact: loop.length ? `${loop.map((r) => r.name).join(', ')} 그룹에 남아 있음 (이 페이지의 상장사 기준)` : null,
       text: 'A가 B를, B가 C를, C가 다시 A를 갖는 고리예요. 같은 자본이 여러 번 의결권으로 쓰입니다. 해소 방식에 따라 회사별 유불리가 달라져요.',
       check: '구조 개편 기대만으로 오르내리는 일이 잦으니, 개편이 없어도 괜찮은 가격인지 따져 보세요.',
     },
     {
       title: '물적분할 뒤 상장',
+      fix: ['달라진 규칙 보기', 'rule-split'],
       fact: null,
       more: { label: '분할 사례 보기', go: toSplits },
       text: '성장 사업을 보고 샀는데 그 사업이 자회사로 떨어져 나가 따로 상장하면, 기존 주주의 몫이 줄어듭니다.',
@@ -656,6 +671,7 @@ function Issues({ rows, toSplits, toGroup }: { rows: GroupRow[]; toSplits: () =>
     },
     {
       title: '인색한 주주환원',
+      fix: ['메리츠 환원율 보기', 'fix-payout'],
       fact: null,
       more: { label: '주주환원 랭킹 보기', go: () => navigate('/ranking') },
       text: '번 돈을 배당이나 소각으로 돌려주지 않고 쌓아 두면 자본이 놀아 ROE가 낮아져요. 낮은 PBR의 흔한 이유입니다.',
@@ -675,11 +691,16 @@ function Issues({ rows, toSplits, toGroup }: { rows: GroupRow[]; toSplits: () =>
             </summary>
             <p>{x.text}</p>
             <p className="issue-check">{x.check}</p>
-            {x.more && (
-              <button type="button" className="ghost-btn sm" onClick={x.more.go}>
-                {x.more.label}
+            <div className="issue-go">
+              <button type="button" className="ghost-btn sm" onClick={() => toFix(x.fix[1], x.fix[2])}>
+                {x.fix[0]}
               </button>
-            )}
+              {x.more && (
+                <button type="button" className="ghost-btn sm" onClick={x.more.go}>
+                  {x.more.label}
+                </button>
+              )}
+            </div>
           </details>
         ))}
       </div>
@@ -687,8 +708,9 @@ function Issues({ rows, toSplits, toGroup }: { rows: GroupRow[]; toSplits: () =>
   )
 }
 
-const RULES: { date: string; title: string; text: string; url: string }[] = [
+const RULES: { id?: string; date: string; title: string; text: string; url: string }[] = [
   {
+    id: 'rule-split',
     date: '2022.12',
     title: '물적분할 반대주주에게 주식매수청구권',
     text: '상장사가 물적분할을 결의하면 반대한 주주가 회사에 주식을 사 달라고 요구할 수 있게 됐어요. 시행령 개정안이 12월 20일 국무회의를 통과했습니다.',
@@ -733,7 +755,7 @@ function Rules() {
         {RULES.map((r) => (
           <li key={r.title}>
             <time>{r.date}</time>
-            <details>
+            <details id={r.id} tabIndex={r.id ? -1 : undefined}>
               <summary>{r.title}</summary>
               <p>
                 {r.text}{' '}

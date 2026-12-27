@@ -1437,7 +1437,8 @@ input[type='checkbox'] {
   display: none;
 }
 .check-card summary::after,
-.rules summary::after {
+.rules summary::after,
+.fix-more summary::after {
   content: '';
   flex: none;
   grid-area: 1 / 3;
@@ -1451,7 +1452,8 @@ input[type='checkbox'] {
   transform: rotate(45deg);
 }
 .check-card[open] summary::after,
-.rules details[open] summary::after {
+.rules details[open] summary::after,
+.fix-more[open] summary::after {
   margin-top: 4px;
   transform: rotate(225deg);
 }
@@ -1902,11 +1904,14 @@ h4.fix-gap {
   display: flex;
   align-items: center;
   gap: 10px;
+  /* room for the figure behind the longest bar, so bars keep their true proportion */
+  padding-right: 88px;
 }
 .fix-values b {
   white-space: nowrap;
 }
 .fix-values i {
+  flex: none;
   height: 14px;
   border-radius: 0 4px 4px 0;
   background: var(--mark);
@@ -2034,6 +2039,42 @@ h4.fix-gap {
   padding: 0 0 8px;
   color: var(--text-3);
   font-size: 13px;
+}
+:is([id^='fix-'], [id^='rule-']) {
+  scroll-margin-top: calc(var(--topbar-h) + 12px);
+  outline: none;
+}
+.issue-go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.fix-more {
+  margin-top: 16px;
+  border-block: 1px solid var(--line);
+}
+.fix-more summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 0;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.fix-more summary::-webkit-details-marker {
+  display: none;
+}
+.fix-more[open] {
+  padding-bottom: 16px;
+}
+.fix-more p {
+  max-width: 66ch;
+  color: var(--text-2);
+  line-height: 1.7;
+}
+.fix-more .fix-bars {
+  max-width: 620px;
 }
 .fix-lead {
   margin-bottom: 24px;
