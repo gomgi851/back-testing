@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { runBacktest, type BacktestResult } from '../api'
 import { growthOption, seriesColor } from '../charts'
 import { moneyKo, pct } from '../format'
@@ -16,13 +16,14 @@ type Link = [from: string, to: string, label?: string, blocked?: boolean]
 
 /** A small fixed ownership picture in the look of OwnershipChart. The owner is above, or beside with an arrow. */
 function Structure({ boxes, links, label }: { boxes: Box[]; links: Link[]; label: string }) {
+  const arrow = useId()
   const at = Object.fromEntries(boxes.map((b) => [b.id, b]))
   const width = Math.max(...boxes.map((b) => b.x)) + W
   const height = Math.max(...boxes.map((b) => b.y)) + H
   return (
     <svg className="own-svg fix-map" viewBox={`-2 -2 ${width + 4} ${height + 4}`} style={{ width: '100%', maxWidth: width + 4 }} role="img" aria-label={label}>
       <defs>
-        <marker id="fix-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+        <marker id={arrow} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0 0 8 4 0 8z" fill="var(--mark)" />
         </marker>
       </defs>
@@ -36,13 +37,15 @@ function Structure({ boxes, links, label }: { boxes: Box[]; links: Link[]; label
         const right = b.x > a.x
         const [y1, y2] = down ? [a.y + H, b.y] : [a.y, b.y + H]
         const mid = (y1 + y2) / 2
-        const d = beside ? `M${right ? a.x + W : a.x} ${a.y + H / 2}H${right ? b.x : b.x + W}` : `M${ax} ${y1}V${mid}H${bx}V${y2}`
+        // up to another column: leave from the side, so the line stays clear of the ones coming down
+        const around = !down && !beside && ax !== bx
+        const d = beside ? `M${right ? a.x + W : a.x} ${a.y + H / 2}H${right ? b.x : b.x + W}` : around ? `M${right ? a.x + W : a.x} ${a.y + H / 2}H${bx}V${y2}` : `M${ax} ${y1}V${mid}H${bx}V${y2}`
         // an owner of several companies: the figure stands at each company, otherwise at the owner
         const atChild = links.filter((l) => l[0] === from).length > 1
-        const [tx, ty] = beside ? [(ax + bx) / 2, a.y + H / 2 - 9] : atChild ? [bx + 7, y2 - 8] : [ax + 7, down ? y1 + 16 : y1 - 8]
+        const [tx, ty] = beside ? [(ax + bx) / 2, a.y + H / 2 - 9] : around ? [bx + 7, y2 + 20] : atChild ? [bx + 7, y2 - 8] : [ax + 7, down ? y1 + 16 : y1 - 8]
         return (
           <g key={from + to} className={blocked ? 'fix-blocked' : ''}>
-            <path className="own-line" d={d} markerEnd="url(#fix-arrow)" />
+            <path className="own-line" d={d} markerEnd={`url(#${arrow})`} />
             {text && (
               <text className="fix-pct" x={tx} y={ty} textAnchor={beside ? 'middle' : 'start'}>
                 {text}
@@ -109,11 +112,11 @@ function Values({ rows, max, unit = '%' }: { rows: [label: string, v: number, me
   )
 }
 
-const Said = ({ at, children }: { at: string; children?: ReactNode }) => {
+const Said = ({ at }: { at: string }) => {
   const [m, s] = at.split(':').map(Number)
   return (
     <a className="fix-said" href={`${VIDEO}&t=${m * 60 + s}s`} target="_blank" rel="noreferrer">
-      {children ?? '인터뷰'} {at}
+      인터뷰 {at}
     </a>
   )
 }
@@ -128,6 +131,33 @@ const Sources = ({ list }: { list: [string, string][] }) => (
   </p>
 )
 
+/** Plain figures in columns; the first column names the row, the last one is what counts. */
+function Figures({ head, rows }: { head: string[]; rows: string[][] }) {
+  return (
+    <table className="fix-table">
+      <thead>
+        <tr>
+          {head.map((h) => (
+            <th key={h} scope="col">
+              {h}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([name, ...cells]) => (
+          <tr key={name}>
+            <th scope="row">{name}</th>
+            {cells.map((c, i) => (
+              <td key={i}>{c}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
 function Causes() {
   return (
     <Panel
@@ -137,7 +167,7 @@ function Causes() {
           삼프로TV 인터뷰 (2022.12)
         </a>
       }
-      note="2022년 12월 11일 공개된 삼프로TV 인터뷰를 자동 자막으로 읽고 요약했어요. 발언을 그대로 옮긴 것이 아니니 정확한 표현은 시각 링크로 확인하세요. 김용범은 메리츠금융지주 부회장이고, 2026년 11월 자본시장 대전환위원회 위원장으로 뽑혔어요. 지분 30%와 배당 100억 원은 이해를 돕는 예시예요. 상속세 60%는 최고세율 50%에 최대주주 할증을 더한 값이에요."
+      note="2022년 12월 11일 공개된 삼프로TV 인터뷰를 자동 자막으로 읽고 요약했어요. 발언을 그대로 옮긴 것이 아니니 정확한 표현은 시각 링크로 확인하세요. 지분 30%와 배당 100억 원은 이해를 돕는 예시예요. 세금 60은 최고세율 50%에 최대주주 할증을 더한 60%를 가정한 예시예요."
     >
       <div className="fix-cols">
         <article>
@@ -145,7 +175,7 @@ function Causes() {
           <Bars
             rows={[
               { label: '100억 원을 배당하면', parts: [{ v: 30, text: '대주주 30억', tone: 'me' }, { v: 70, text: '일반주주 70억' }] },
-              { label: '회사에 쌓아 두면', parts: [{ v: 100, text: '대주주가 쓸 곳을 정하는 돈 100억', tone: 'me' }] },
+              { label: '회사에 쌓아 두면', parts: [{ v: 100, text: '회사에 남는 100억, 쓸 곳은 경영권자가 정함' }] },
             ]}
           />
           <p>
@@ -158,13 +188,13 @@ function Causes() {
           <h4>승계를 앞두면 주가 상승이 반갑지 않다</h4>
           <Bars
             rows={[
-              { label: '주식 100을 물려받으면', parts: [{ v: 40, text: '내 몫 40', tone: 'me' }, { v: 60, text: '상속세 60', tone: 'warn' }] },
-              { label: '주가가 40% 떨어지면', parts: [{ v: 60, text: '상속세 60, 내 몫 0', tone: 'warn' }] },
+              { label: '주식 100을 물려받고 세금 60을 나눠 내면', parts: [{ v: 40, text: '남는 몫 40', tone: 'me' }, { v: 60, text: '낼 세금 60', tone: 'warn' }] },
+              { label: '그사이 주가가 40% 떨어지면', parts: [{ v: 60, text: '낼 세금 60, 남는 몫 0', tone: 'warn' }] },
             ]}
           />
           <p>
-            지분을 전부 물려받으려면 자기 돈 40에 빚 60으로 주식을 산 것과 같은 처지가 돼요. 주가가 오르면 세금이 늘고, 낸 뒤에 떨어지면 남는 것이 없습니다. 그래서 상식적인 대주주도
-            승계 전에는 주주환원과 주가 상승을 꺼리게 되고, 일반주주와 이해가 정면으로 부딪쳐요.
+            지분을 전부 물려받으면 자기 돈 40에 빚 60으로 주식을 산 것과 같은 처지가 된다는 비유예요. 그래서 상식적인 대주주도 승계 전에는 주주환원과 주가 상승을 꺼리게 되고, 일반주주와
+            이해가 정면으로 부딪칩니다.
           </p>
           <Said at="10:47" />
         </article>
@@ -174,7 +204,8 @@ function Causes() {
 }
 
 const MERITZ = { symbol: '138040.KS', name: '메리츠금융지주', tag: 'KOSPI' }
-const ANNOUNCED = '2022-11-21'
+// announced after the close on 11-21 and limit-up from the open on 11-22, so this is the first day anyone could buy
+const BUYABLE = '2022-11-23'
 
 function MeritzChart({ t }: { t: ChartTheme }) {
   const [r, setR] = useState<BacktestResult | null>(null)
@@ -185,7 +216,7 @@ function MeritzChart({ t }: { t: ChartTheme }) {
       {
         portfolios: [{ name: MERITZ.name, allocations: [{ symbol: MERITZ.symbol, weight: 100 }] }],
         benchmarks: ['^KS11'],
-        start: ANNOUNCED,
+        start: BUYABLE,
         end: null,
         initial_amount: 10_000_000,
         contribution_amount: 0,
@@ -204,8 +235,8 @@ function MeritzChart({ t }: { t: ChartTheme }) {
   return (
     <div className="sub-chart">
       <div className="sub-chart-head">
-        <h4>발표 날 1,000만 원을 넣었다면</h4>
-        <button type="button" className="ghost-btn sm" onClick={() => sendToBacktest({ name: MERITZ.name, assets: [MERITZ], start: ANNOUNCED })}>
+        <h4>상한가 다음 날 1,000만 원을 샀다면</h4>
+        <button type="button" className="ghost-btn sm" onClick={() => sendToBacktest({ name: MERITZ.name, assets: [MERITZ], start: BUYABLE })}>
           백테스트로 보기
         </button>
       </div>
@@ -217,11 +248,11 @@ function MeritzChart({ t }: { t: ChartTheme }) {
             {r.series.map((s) => (
               <span key={s.key}>
                 <i style={{ background: seriesColor(s, t) }} />
-                {s.name} <b>{moneyKo(s.metrics.final_value, 'KRW')}</b> {pct(s.metrics.final_value / 10_000_000 - 1, true)}
+                {s.name} {s.name === MERITZ.name ? '(배당 재투자)' : '(배당 제외)'} <b>{moneyKo(s.metrics.final_value, 'KRW')}</b> {pct(s.metrics.final_value / 10_000_000 - 1, true)}
               </span>
             ))}
           </p>
-          <EChart option={option} height={280} ariaLabel="2022년 11월 21일 이후 메리츠금융지주와 코스피에 넣은 1,000만 원의 가치" />
+          <EChart option={option} height={280} ariaLabel="2022년 11월 23일 이후 메리츠금융지주와 코스피에 넣은 1,000만 원의 가치" />
         </>
       )}
     </div>
@@ -232,7 +263,7 @@ function Meritz({ t }: { t: ChartTheme }) {
   return (
     <Panel
       title="메리츠가 한 일: 상장사 셋을 하나로"
-      note="지분율은 2022년 11월 발표와 2023년 4월 편입을 마친 때 기준이에요. 그 밖의 주주에는 자사주도 들어 있어요. 인터뷰에서는 조정호 회장 지분을 79%에서 47%로 말했지만, 여기서는 보도된 75.8%와 46.9%를 썼어요. 차트는 발표 당일 종가에 사서 세금 없이 배당을 재투자했다고 본 값이고, 코스피에는 배당이 빠져 있어요. 주가에는 실적과 업황도 함께 들어 있어 구조 개편만의 효과가 아니에요."
+      note="지분율은 2022년 11월 발표와 2023년 4월 편입을 마친 때 기준이에요. 그 밖의 주주에는 자사주도 들어 있어요. 인터뷰에서는 조정호 회장 지분을 79%에서 47%로 말했지만, 여기서는 보도된 75.8%와 46.9%를 썼어요. 사업회사 몫은 지분율을 단순히 곱한 값이라 이것만으로 이익이나 손해를 가릴 수는 없어요. 교환한 주식은 1주 미만을 돈으로 주기 전 계산이에요. 발표는 2022년 11월 21일 장이 끝난 뒤 나왔고 22일은 개장하자마자 상한가여서, 차트는 23일 종가에 산 값이에요. 세금은 빼지 않았어요. 주가에는 실적과 업황도 함께 들어 있어 구조 개편만의 효과가 아니에요."
     >
       <div className="fix-cols">
         <figure>
@@ -240,13 +271,13 @@ function Meritz({ t }: { t: ChartTheme }) {
           <Structure
             label="개편 전: 조정호 회장이 메리츠금융지주 75.8%를, 지주가 메리츠화재 59.5%와 메리츠증권 53.4%를 보유. 세 회사 모두 상장"
             boxes={[
-              { id: 'cho', x: 148, y: 0, name: '조정호 회장', kind: 'people' },
-              { id: 'o1', x: 296, y: 0, name: '그 밖의 주주', kind: 'unlisted' },
-              { id: 'o2', x: 0, y: 100, name: '화재의 주주들', kind: 'unlisted' },
-              { id: 'hold', x: 222, y: 100, name: '메리츠금융지주', sub: '상장' },
-              { id: 'o3', x: 444, y: 100, name: '증권의 주주들', kind: 'unlisted' },
-              { id: 'fire', x: 111, y: 200, name: '메리츠화재', sub: '상장' },
-              { id: 'sec', x: 333, y: 200, name: '메리츠증권', sub: '상장' },
+              { id: 'cho', x: 0, y: 0, name: '조정호 회장', kind: 'people' },
+              { id: 'o1', x: 222, y: 0, name: '지주의 다른 주주', kind: 'unlisted' },
+              { id: 'hold', x: 111, y: 100, name: '메리츠금융지주', sub: '상장' },
+              { id: 'fire', x: 0, y: 200, name: '메리츠화재', sub: '상장' },
+              { id: 'sec', x: 222, y: 200, name: '메리츠증권', sub: '상장' },
+              { id: 'o2', x: 0, y: 290, name: '화재의 다른 주주', kind: 'unlisted' },
+              { id: 'o3', x: 222, y: 290, name: '증권의 다른 주주', kind: 'unlisted' },
             ]}
             links={[
               ['cho', 'hold', '75.8%'],
@@ -263,11 +294,11 @@ function Meritz({ t }: { t: ChartTheme }) {
           <Structure
             label="개편 후: 조정호 회장 46.9%, 화재와 증권 주주를 포함한 그 밖의 주주 53.1%가 지주를 보유하고, 지주가 비상장이 된 화재와 증권을 100% 보유"
             boxes={[
-              { id: 'cho', x: 148, y: 0, name: '조정호 회장', kind: 'people' },
-              { id: 'o1', x: 296, y: 0, name: '그 밖의 주주', sub: '화재·증권 주주 합류', kind: 'unlisted' },
-              { id: 'hold', x: 222, y: 100, name: '메리츠금융지주', sub: '상장' },
-              { id: 'fire', x: 111, y: 200, name: '메리츠화재', sub: '비상장', kind: 'unlisted' },
-              { id: 'sec', x: 333, y: 200, name: '메리츠증권', sub: '비상장', kind: 'unlisted' },
+              { id: 'cho', x: 0, y: 0, name: '조정호 회장', kind: 'people' },
+              { id: 'o1', x: 222, y: 0, name: '지주의 다른 주주', sub: '화재·증권 주주 합류', kind: 'unlisted' },
+              { id: 'hold', x: 111, y: 100, name: '메리츠금융지주', sub: '상장' },
+              { id: 'fire', x: 0, y: 200, name: '메리츠화재', sub: '비상장', kind: 'unlisted' },
+              { id: 'sec', x: 222, y: 200, name: '메리츠증권', sub: '비상장', kind: 'unlisted' },
             ]}
             links={[
               ['cho', 'hold', '46.9%'],
@@ -279,65 +310,114 @@ function Meritz({ t }: { t: ChartTheme }) {
         </figure>
       </div>
 
+      <h4 className="fix-gap">승계 포기에서 합치기까지</h4>
+      <ol className="fix-steps">
+        <li>
+          <b>2018년</b>
+          승계를 분석하다 대주주와 일반주주의 이해가 부딪친다는 걸 확인
+          <Said at="9:58" />
+        </li>
+        <li>
+          <b>2019년</b>
+          조정호 회장이 승계하지 않기로 결정
+          <Said at="11:35" />
+        </li>
+        <li>
+          <b>2021년</b>
+          화재와 증권 순이익 합계가 기준으로 삼은 1조 원을 넘어 규제자본과 주식매수청구를 감당할 수 있게 됨
+          <Said at="18:55" />
+        </li>
+        <li>
+          <b>2022년 11월</b>
+          주식교환과 순이익 50% 환원 원칙을 함께 발표
+          <Said at="47:26" />
+        </li>
+      </ol>
+
       <div className="fix-cols fix-gap">
         <article>
-          <h4>어떻게 합쳤나</h4>
-          <p>
-            화재 1주를 지주 1.2657378주로, 증권 1주를 지주 0.1607327주로 바꿔 줬어요. 자회사를 떼어 상장하는 흐름과 반대로, 상장된 자회사를 거둬들여 이익이 한 주식에만 쌓이게
-            만들었습니다.
-          </p>
-          <p>
-            대가는 대주주의 지분이었어요. 새 주식을 내주면서 조정호 회장 지분이 크게 줄었고, 인터뷰에 따르면 승계하지 않겠다는 결정이 먼저 있어서 가능했어요. 47%를 물려주면 세금을
-            내고 18.8%만 남기 때문입니다.
-          </p>
-          <Said at="8:16" />
-        </article>
-        <article>
-          <h4>조정호 회장의 지주 지분</h4>
+          <h4>기존 주주는 무엇을 받았나</h4>
           <Values
-            max={100}
+            max={126.57}
+            unit="주"
             rows={[
-              ['2022년 말', 75.81],
-              ['2023년 2월, 화재 편입', 67.69],
-              ['2023년 4월, 증권 편입', 46.94, true],
-              ['2026년 3월', 57.84],
+              ['화재 100주를 내면 지주', 126.57, true],
+              ['증권 100주를 내면 지주', 16.07, true],
             ]}
           />
-          <p>합친 뒤에는 자사주를 사서 없앨 때마다 남은 주주 모두의 몫이 커져요. 대주주 지분도 새로 사지 않고 다시 올라갔습니다.</p>
+          <p>
+            발표 직전 종가로 치면 화재와 증권 주주가 받는 지주 주식은 내준 주식보다 5%쯤 쌌어요. 비율은 법이 정한 방식으로 계산했고, 김용범 부회장은 증권업의 낮은 평가를 혼자 벗어나기보다
+            합친 뒤 재평가를 노리는 편이 낫다고 설명했어요. 비율이 공정한지와 합친 뒤 주가가 오를지는 따로 따져야 합니다.
+          </p>
+          <Said at="24:35" />
+        </article>
+        <article>
+          <h4>조정호 회장의 몫</h4>
+          <Figures
+            head={['', '합치기 전', '합친 뒤']}
+            rows={[
+              ['지주', '75.8%', '46.9%'],
+              ['화재', '45.1%', '46.9%'],
+              ['증권', '40.5%', '46.9%'],
+            ]}
+          />
+          <p>
+            지주 지분은 크게 줄었지만, 지주를 거쳐 가진 화재와 증권의 몫은 오히려 조금 늘었어요. 그 뒤 자사주를 사서 없애면서 지주 지분은 2026년 3월 57.84%로 올라왔습니다.
+          </p>
+        </article>
+        <article>
+          <h4>승계했다면 남았을 지주 지분</h4>
+          <Bars
+            rows={[
+              { label: '합치기 전 75.8%를 물려주면', parts: [{ v: 30.3, text: '30.3%', tone: 'me' }, { v: 45.5, text: '세금 45.5%', tone: 'warn' }] },
+              { label: '합친 뒤 46.9%를 물려주면', parts: [{ v: 18.8, text: '18.8%', tone: 'me' }, { v: 28.1, text: '세금 28.1%', tone: 'warn' }] },
+            ]}
+          />
+          <p>세금 60%를 모두 주식으로 낸다고 가정한 값이에요. 합치면 물려줄 지배력이 크게 줄어서, 승계를 포기해야 가능한 선택이었습니다.</p>
+          <Said at="8:16" />
         </article>
         <article>
           <h4>왜 합쳤나</h4>
           <ol className="fix-path">
-            <li>화재가 번 돈</li>
-            <li>
-              다음 해 3월 주총 뒤 <b>배당</b>
-            </li>
-            <li>
-              지주가 증권에 <b>유상증자</b>
-            </li>
-            <li>증권이 투자</li>
+            <li>화재 이익</li>
+            <li>이듬해 3월 배당</li>
+            <li>증권 유상증자</li>
+            <li>투자</li>
           </ol>
           <p>
-            셋이 따로 상장돼 있을 때는 화재의 여윳돈을 증권의 투자 기회로 옮기는 데 10개월에서 1년이 걸렸어요. 계열사끼리 거래할 때마다 어느 쪽 주주에게 불리하지 않은지 따져야 했고요.
-            지주가 100%를 가지면 이 과정이 짧아지고, 주주끼리 부딪칠 일도 없어집니다.
+            화재의 여윳돈을 증권의 투자 기회로 옮기는 데 10개월에서 1년이 걸렸어요. 계열사끼리 거래할 때마다 어느 쪽 주주에게 불리하지 않은지도 따져야 했고요. 지주가 100%를 가지면 이
+            과정이 짧아지고, 서로 다른 상장사 주주끼리 부딪칠 일도 줄어듭니다.
           </p>
           <Said at="15:38" />
+        </article>
+        <article>
+          <h4>번 돈을 어디에 쓸까</h4>
+          <Figures
+            head={['쓰는 곳', '견줘 보는 수익률']}
+            rows={[
+              ['다시 투자', '사업에서 버는 수익률'],
+              ['자사주 매입·소각', '주가가 쌀수록 높음'],
+              ['현금배당', '주주가 다른 곳에서 벌 수익률'],
+            ]}
+          />
+          <p>
+            2017년까지는 셋 중 가장 유리한 곳에 쓰면 된다고 봤어요. 그런데 2018~2020년 ROE가 좋은데도 주주 수익률이 부진하자, 주주환원을 따로 지킬 원칙으로 바꿨습니다.
+          </p>
+          <Said at="44:12" />
         </article>
         <article>
           <h4>순이익 중 주주에게 돌려준 비율</h4>
           <Values
             max={100}
             rows={[
+              ['2022년에 발표한 원칙', 50],
               ['2023년', 51.2, true],
               ['2024년', 53.1, true],
               ['2025년', 61.7, true],
             ]}
           />
-          <p>
-            ROE가 좋은데도 주가가 몇 년째 따라오지 않자, 환원을 남는 돈의 처리가 아니라 주주 수익률을 지키는 장치로 바꿔 봤어요. 그래서 연결 순이익의 50%를 원칙으로 못 박고, 주가가 쌀수록
-            배당보다 자사주 매입·소각을 늘립니다.
-          </p>
-          <Said at="45:49" />
+          <p>주가가 쌀수록 배당보다 자사주 매입·소각을 늘린다는 원칙이에요.</p>
+          <Said at="47:26" />
         </article>
       </div>
 
@@ -347,17 +427,20 @@ function Meritz({ t }: { t: ChartTheme }) {
         <h4>함께 봐야 할 점</h4>
         <ul>
           <li>
-            인터뷰에서는 발표 전 보안이 잘 지켜졌다고 했지만, 금융당국은 2025년 7월 이 발표를 미리 알고 주식을 산 혐의로 메리츠화재 전 사장 등을 고발했어요. 2026년 1월에는 검찰이 김용범
-            부회장 사무실도 압수수색했습니다. 확인한 보도까지는 기소나 판결이 없었고, 혐의가 확정된 것도 아니에요.
+            인터뷰에서는 발표 전 보안이 잘 지켜졌다고 했지만, 금융당국은 2025년 7월 이 발표를 미리 알고 주식을 산 혐의로 메리츠화재 전 사장 등을 고발했어요. 2026년 1월에는 김용범 부회장
+            사무실 압수수색이 보도됐습니다. 혐의가 확정된 것은 아니에요.
           </li>
           <li>
             2026년 9월 말까지 3년 연평균 주주수익률은 33.0%로, 국내 금융지주 48.2%보다 낮았어요. 상승은 첫 2년에 몰렸습니다.
           </li>
-          <li>승계를 포기한 대주주가 있어 가능했던 일이라, 김용범 부회장도 이 부분은 운이 좋았다고 했어요.</li>
+          <li>
+            화재의 돈이 증권의 부동산 PF로 쏠릴 수 있다는 우려도 나왔어요. 투자 심의는 함께 하되 결정은 각자 하고, 금융당국의 건전성 점검도 회사별로 받는다는 것이 답이었습니다. <Said at="26:59" />
+          </li>
         </ul>
       </div>
       <Sources
         list={[
+          ['발표 다음 날 주가', 'https://www.newsis.com/view/NISX20221122_0002095990'],
           ['교환비율·지분', 'https://www.hankookilbo.com/news/article/A2022112119280005602'],
           ['회장 지분 변화', 'https://www.businesspost.co.kr/BP?command=article_view&num=440239'],
           ['환원율', 'https://m.news.nate.com/view/20260510n10528'],
@@ -374,9 +457,9 @@ const CONDITIONS: { title: string; said: string; at: string; now: string; src: [
     title: '적대적 M&A가 실제로 가능해야 한다',
     said: '경영권은 타고난 권리가 아니라 주주에게 계속 신임받아야 하는 자리예요. 법으로는 허용되지만 현실에서는 막혀 있으니, 경영을 못 하는 대주주를 일반주주가 견제할 실질적인 장치가 필요하다고 했어요.',
     at: '62:48',
-    now: '인수 제안과 회사의 검토 의견을 공개하게 하는 법안이 국회에 있어요. 경영권을 살 때 일반주주 주식도 50%+1주까지 사게 하는 의무공개매수 법안은 10월 1일 본회의 상정이 보류됐고, 자본시장대전환위원회는 이 방식으로는 일반주주 보호가 부족할 수 있다고 했어요.',
+    now: '정부는 12월 22일 적대적 M&A를 지나치게 막는 제도를 모두 점검하고, 인수 제안을 받은 회사가 이를 공시하고 의견을 밝히게 하겠다고 했어요. 경영권을 살 때 기존 지분을 합해 50%+1주까지 공개매수하게 하는 법안은 10월 1일 본회의 상정이 보류됐고, 위원회는 이 방식으로는 일반주주 보호가 부족할 수 있다고 했어요.',
     src: [
-      ['인수 제안 공개', 'https://www.ajunews.com/view/20261217142700373'],
+      ['제도 점검·공시', 'https://mt.co.kr/stock/2026/12/22/2026122209453453162'],
       ['의무공개매수', 'https://supple.kr/news/cmxcbf3f8iexgdgw0vtompsd7'],
       ['위원회 의견', 'https://view.asiae.co.kr/article/2026120720540558655'],
     ],
@@ -385,7 +468,7 @@ const CONDITIONS: { title: string; said: string; at: string; now: string; src: [
     title: '상속·증여세에 사회적 타협이 필요하다',
     said: '지금 세율은 양심적인 대주주마저 일반주주와 부딪치게 만든다고 봤어요. 대주주 개인을 탓하기보다 주가가 오르면 손해인 구조를 고치자는 뜻입니다.',
     at: '64:22',
-    now: '12월 2일 주가 누르기 방지법이 국회를 통과했어요. PBR 0.8배 미만 상장사는 상속·증여 때 시가 대신 다른 평가 방법을 쓸 수 있어, 주가를 눌러 세금을 줄이기 어려워집니다. 2028년부터 적용되고, 세율을 둘러싼 타협은 아직 과제로 남아 있어요.',
+    now: '주가를 눌러 세금을 줄이기 어렵게 하는 법이 12월 2일 국회를 통과해 2028년부터 적용돼요. 세율을 둘러싼 타협은 아직 과제로 남아 있어요.',
     src: [
       ['법안 통과', 'https://news.bizwatch.co.kr/article/market/2026/12/03/0001'],
       ['남은 과제', 'https://www.peoplewatch.co.kr/article/view/ppw202612030006'],
@@ -403,20 +486,25 @@ const CONDITIONS: { title: string; said: string; at: string; now: string; src: [
 function Conditions() {
   return (
     <Panel title="김용범이 제안한 해법 세 가지" note="지금 상황은 2026년 12월 27일에 보도로 확인했어요.">
+      <p className="fix-lead">
+        4년 뒤인 2026년 11월, 김용범 부회장은 대통령에게 직접 정책을 제안하는 자본시장 대전환 위원회의 위원장을 맡았어요. <a className="fix-said" href="https://www.hankookilbo.com/news/article/A2026112617310005676" target="_blank" rel="noreferrer">위원장 내정</a>
+      </p>
       <div className="fix-conds">
         <div className="fix-cond head" aria-hidden>
           <span />
-          <span>인터뷰에서</span>
-          <span>지금은</span>
+          <span>2022년 인터뷰</span>
+          <span>2026년 지금</span>
         </div>
         {CONDITIONS.map((c) => (
           <article key={c.title} className="fix-cond">
             <h4>{c.title}</h4>
-            <div data-when="인터뷰에서">
+            <div>
+              <span className="fix-when">2022년 인터뷰</span>
               <p>{c.said}</p>
               <Said at={c.at} />
             </div>
-            <div data-when="지금은">
+            <div>
+              <span className="fix-when">2026년 지금</span>
               <p>{c.now}</p>
               {c.src.length > 0 && <Sources list={c.src} />}
             </div>
@@ -446,7 +534,7 @@ function Doosan() {
           <Structure
             label="개편 전: 두산이 두산에너빌리티 30.4%를, 두산에너빌리티가 두산밥캣 46.1%를 보유. 두산로보틱스는 두산의 자회사"
             boxes={[
-              { id: 'd', x: 111, y: 0, name: '㈜두산', sub: '밥캣 실질 지분 약 14%' },
+              { id: 'd', x: 111, y: 0, name: '㈜두산', sub: '밥캣 실질 13.8%' },
               { id: 'e', x: 0, y: 100, name: '두산에너빌리티', sub: '상장' },
               { id: 'r', x: 222, y: 100, name: '두산로보틱스', sub: '영업손실 192억' },
               { id: 'b', x: 0, y: 200, name: '두산밥캣', sub: '영업이익 1.4조' },
@@ -463,7 +551,7 @@ function Doosan() {
           <Structure
             label="처음 계획: 두산이 합병한 두산로보틱스 42%를, 두산로보틱스가 상장폐지된 두산밥캣 100%를 보유"
             boxes={[
-              { id: 'd', x: 111, y: 0, name: '㈜두산', sub: '밥캣 실질 지분 42%' },
+              { id: 'd', x: 111, y: 0, name: '㈜두산', sub: '밥캣 실질 42%' },
               { id: 'e', x: 0, y: 100, name: '두산에너빌리티', sub: '밥캣 지분 넘김' },
               { id: 'r', x: 222, y: 100, name: '두산로보틱스', sub: '상장' },
               { id: 'b', x: 222, y: 200, name: '두산밥캣', sub: '상장폐지', kind: 'unlisted' },
@@ -475,11 +563,32 @@ function Doosan() {
             ]}
           />
         </figure>
+        <article>
+          <h4>㈜두산의 밥캣 실질 지분</h4>
+          <Values
+            max={50}
+            rows={[
+              ['개편 전', 13.8],
+              ['로보틱스를 상장 공모가로 쳤다면', 18.7],
+              ['처음 계획, 로보틱스 시장가격 기준', 42, true],
+            ]}
+          />
+        </article>
+        <article>
+          <h4>메리츠와 다른 점</h4>
+          <Figures
+            head={['', '사업회사에 가진 몫', '일반주주가 받는 주식']}
+            rows={[
+              ['메리츠', '화재 45→47%, 증권 41→47%', '두 회사 이익이 모이는 지주'],
+              ['두산', '밥캣 14→42%', '적자인 로보틱스'],
+            ]}
+          />
+        </article>
       </div>
       <div className="fix-text">
         <p>
-          메리츠처럼 자회사를 거둬들이는 개편이었지만 방향이 달랐어요. 2023년에 1조 3,899억 원을 번 두산밥캣 1주를 적자였던 두산로보틱스 0.63주로 바꿔 주는 안이었고, ㈜두산의 밥캣 실질 지분은 약 14%에서
-          42%로 세 배가 될 예정이었습니다. 메리츠에서는 대주주 지분이 줄었고, 두산에서는 늘어나는 구조였어요.
+          메리츠처럼 상장 자회사를 거둬들이는 개편이었지만, 2023년에 1조 3,899억 원을 번 두산밥캣 1주를 적자였던 두산로보틱스 0.63주로 바꿔 주는 안이었어요. 합병할 때는 대주주 지분이 오르는지만
+          볼 것이 아니라, 그 대가로 일반주주가 어떤 주식을 얼마로 쳐서 받는지 봐야 합니다.
         </p>
         <p>
           <b>결과</b> 주주 반발과 금융감독원의 정정 요구가 이어지자 2024년 8월 29일 주식교환을 철회했고, 12월 10일에는 남은 분할합병도 접었어요.
@@ -487,7 +596,7 @@ function Doosan() {
         <Sources
           list={[
             ['교환비율·철회', 'https://news.bizwatch.co.kr/article/industry/2024/08/30/0007'],
-            ['실질 지분', 'https://economist.co.kr/article/view/ecn202407230045'],
+            ['실질 지분·공모가 계산', 'https://economist.co.kr/article/view/ecn202407230045'],
             ['최종 무산', 'https://www.dailian.co.kr/news/view/1439515/'],
           ]}
         />
@@ -579,7 +688,7 @@ function Zinc() {
     <>
       <div className="fix-cols">
         <figure>
-          <figcaption>2025년 1월, 새로 만든 고리</figcaption>
+          <figcaption>2025년 1월 임시주총: 손자회사로 만든 고리</figcaption>
           <Structure
             label="영풍이 고려아연 25.4%를, 고려아연이 호주 자회사 SMH 100%를, SMH가 SMC를, SMC가 영풍 10.3%를 보유하는 고리. 이를 근거로 영풍의 의결권을 제한"
             boxes={[
@@ -595,6 +704,24 @@ function Zinc() {
               ['c', 'y', '10.3%'],
             ]}
           />
+          <p className="fix-gap-s">법원은 SMC가 상법에서 말하는 자회사가 아니라며 부당하다고 봤어요.</p>
+        </figure>
+        <figure>
+          <figcaption>2025년 3월 정기주총: 자회사로 다시 만든 고리</figcaption>
+          <Structure
+            label="SMC가 가진 영풍 지분을 SMH가 넘겨받아 영풍, 고려아연, SMH로 이어지는 고리. 이를 근거로 영풍의 의결권을 다시 제한"
+            boxes={[
+              { id: 'y', x: 0, y: 0, name: '영풍', sub: '최대주주' },
+              { id: 'k', x: 268, y: 0, name: '고려아연', sub: '최윤범 회장 측 경영' },
+              { id: 'h', x: 268, y: 120, name: 'SMH', sub: '호주 자회사', kind: 'unlisted' },
+            ]}
+            links={[
+              ['y', 'k', '의결권 다시 막힘', true],
+              ['k', 'h', '100%'],
+              ['h', 'y', 'SMC 몫 넘겨받음'],
+            ]}
+          />
+          <p className="fix-gap-s">가처분에서는 회사 측이, 본안 1심에서는 영풍 측이 이겼어요.</p>
         </figure>
         <article>
           <h4>2025년 3월 주총: 가진 지분과 쓸 수 있는 표</h4>
@@ -606,7 +733,13 @@ function Zinc() {
               ['최윤범 회장 측 지분', 34.35],
             ]}
           />
-          <p>서로 지분을 10% 넘게 가진 회사끼리는 의결권을 못 쓰게 한 상법 조항을 경영권 방어에 쓴 거예요. 3월에는 SMC가 가진 영풍 지분을 SMH로 옮겨 다시 막았습니다.</p>
+        </article>
+        <article>
+          <h4>의결권을 막은 근거</h4>
+          <p>
+            상법은 회사나 그 자회사가 상대 회사 지분을 10% 넘게 가지면, 상대 회사가 가진 이쪽 주식의 의결권을 막아요. 서로 지분을 들고 지배력을 부풀리지 못하게 하려는 조항인데, 여기서는 경영권을
+            지키는 데 쓰였습니다.
+          </p>
         </article>
       </div>
       <div className="fix-text">
@@ -615,15 +748,15 @@ function Zinc() {
           비판 속에 철회했습니다.
         </p>
         <p>
-          <b>결과</b> 2026년 4월 대법원 가처분에서는 회사 측이 이겼지만, 11월 12일 본안 1심은 경영권을 지키려고 주주의 의결권을 막을 수 없다며 3월 주총 결의를 취소하라고 했어요. 회사가 항소해 결론은 바뀔 수
-          있습니다.
+          <b>결과</b> 3월 주총을 두고 2026년 4월 대법원 가처분과 11월 12일 본안 1심의 판단이 엇갈렸어요. 1심은 경영권을 지키려고 주주의 의결권을 막을 수 없다며 결의를 취소하라고 했고, 회사는
+          항소하겠다고 밝혔습니다.
         </p>
         <Sources
           list={[
             ['1심 판결·표 계산', 'https://www.lawtv.kr/news/articleView.html?idxno=61401'],
             ['고리의 지분', 'https://v.daum.net/v/Hy1HzhOcGd?f=p'],
             ['유상증자 철회', 'https://weekly.khan.co.kr/article/202411131409001'],
-            ['항소', 'https://www.smarttoday.co.kr/ko-kr/articles/113702'],
+            ['1월·3월 판단', 'https://www.smarttoday.co.kr/ko-kr/articles/113702'],
           ]}
         />
       </div>

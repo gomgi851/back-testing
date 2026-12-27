@@ -1770,8 +1770,11 @@ input[type='checkbox'] {
   grid-template-columns: 1fr 1fr;
   gap: 36px 56px;
 }
-.fix-cols.fix-gap {
+.fix-gap {
   margin-top: 44px;
+}
+.fix-cols .fix-gap-s {
+  margin-top: 14px;
 }
 .fix-cols > * {
   min-width: 0;
@@ -1779,7 +1782,8 @@ input[type='checkbox'] {
 }
 .fix-cols h4,
 .fix-cond h4,
-.fix-counter h4 {
+.fix-counter h4,
+h4.fix-gap {
   margin-bottom: 10px;
   font-size: 16px;
 }
@@ -1792,6 +1796,7 @@ input[type='checkbox'] {
 .fix-text p,
 .fix-cond p,
 .fix-counter li,
+.fix-lead,
 .fix-close {
   max-width: 66ch;
   color: var(--text-2);
@@ -1898,6 +1903,9 @@ input[type='checkbox'] {
   align-items: center;
   gap: 10px;
 }
+.fix-values b {
+  white-space: nowrap;
+}
 .fix-values i {
   height: 14px;
   border-radius: 0 4px 4px 0;
@@ -1905,6 +1913,60 @@ input[type='checkbox'] {
 }
 .fix-values i.me {
   background: var(--brand-500);
+}
+.fix-table {
+  width: 100%;
+  margin-bottom: 16px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.fix-table :is(th, td) {
+  padding: 9px 16px 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  text-align: left;
+}
+.fix-table thead th {
+  padding-top: 0;
+  color: var(--text-3);
+  font-size: 13px;
+}
+.fix-table tbody th {
+  color: var(--text-2);
+}
+.fix-table td:last-child {
+  font-weight: 600;
+}
+.fix-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 24px 32px;
+}
+.fix-steps li {
+  position: relative;
+  padding-top: 18px;
+  border-top: 1px solid var(--mark);
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.fix-steps li::before {
+  content: '';
+  position: absolute;
+  top: -5px;
+  left: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--brand-500);
+}
+.fix-steps b {
+  display: block;
+  color: var(--text);
+}
+.fix-steps .fix-said {
+  display: block;
+  margin-top: 6px;
 }
 .fix-path {
   display: flex;
@@ -1972,6 +2034,17 @@ input[type='checkbox'] {
   padding: 0 0 8px;
   color: var(--text-3);
   font-size: 13px;
+}
+.fix-lead {
+  margin-bottom: 24px;
+}
+.fix-when {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 .fix-close {
   margin-top: 20px;
@@ -2272,6 +2345,7 @@ input[type='checkbox'] {
   .sub-chart-grid,
   .fix-cols,
   .fix-counter ul,
+  .fix-steps,
   .fix-cond,
   .checklist,
   .dcf,
@@ -2282,10 +2356,24 @@ input[type='checkbox'] {
   .fix-cond.head {
     display: none;
   }
-  .fix-cond > [data-when]::before {
-    content: attr(data-when);
+  .fix-when {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
     color: var(--text-3);
     font-size: 13px;
+  }
+  .fix-path {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 24px;
+  }
+  .fix-path li + li::before {
+    top: -17px;
+    left: 24px;
+    margin-top: 0;
+    transform: rotate(135deg);
   }
   .picker {
     margin-bottom: 36px;
