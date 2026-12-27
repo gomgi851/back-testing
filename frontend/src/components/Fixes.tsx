@@ -237,7 +237,7 @@ function MeritzChart({ t }: { t: ChartTheme }) {
       <div className="sub-chart-head">
         <h4>상한가 다음 날 1,000만 원을 샀다면</h4>
         <button type="button" className="ghost-btn sm" onClick={() => sendToBacktest({ name: MERITZ.name, assets: [MERITZ], start: BUYABLE })}>
-          백테스트로 보기
+          백테스트
         </button>
       </div>
       {error && <p className="run-error">주가를 불러오지 못했어요.</p>}
