@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { fetchGroup, seenGroup, fetchGroups, fetchSplits, type GroupCompany, type GroupDetail, type UnlistedCompany, type CompanyNews, type GroupRow, type SplitCase } from '../api'
 import { splitOption } from '../charts'
 import Discounts from '../components/Discounts'
 import EChart from '../components/EChart'
-import Fixes, { type CaseKey } from '../components/Fixes'
+import Fixes, { Structure, type CaseKey } from '../components/Fixes'
 import OwnershipChart, { unlistedId } from '../components/OwnershipChart'
 import { Panel } from '../components/Panel'
 import { moneyShort, pct } from '../format'
@@ -125,7 +125,7 @@ export default function GroupsPage({ active, t }: { active: boolean; t: ChartThe
       {view === 'issues' && (
         <>
           <Issues rows={rows} toSplits={() => setView('splits')} toGroup={pick} toFix={toFix} />
-          <Fixes t={t} company={company} onCompany={setCompany} />
+          <Fixes t={t} jump={toFix} company={company} onCompany={setCompany} />
           <Rules />
         </>
       )}
@@ -631,7 +631,7 @@ function Issues({ rows, toSplits, toGroup, toFix }: IssuesProps) {
   const gap = max((r) => (r.head ? (r.control ?? 0) - (r.family_look_through ?? 0) : -1))
   const hold = ready.filter((r) => (r.root?.listed_ratio ?? 0) > 1)
   const loop = ready.filter((r) => r.loops)
-  const items: { title: string; fact: string | null; text: string; check: string; fix: [label: string, anchor: string, company?: CaseKey]; more?: { label: string; go: () => void } }[] = [
+  const items: { title: string; fact: string | null; text: string; check: string; fix: [label: string, anchor: string, company?: CaseKey]; more?: { label: string; go: () => void }; figure?: ReactNode }[] = [
     {
       title: '중복상장',
       fix: ['메리츠 사례 보기', 'fix-meritz'],
@@ -650,6 +650,20 @@ function Issues({ rows, toSplits, toGroup, toFix }: IssuesProps) {
     {
       title: '적은 지분으로 큰 지배',
       fix: ['두산 사례 보기', 'fix-cases', 'doosan'],
+      figure: (
+        <Structure
+          label="예시: 개인이 지주사 30%, 지주사가 사업회사 40%를 가지면 개인의 실제 몫은 12%"
+          boxes={[
+            { id: 'p', x: 0, y: 0, name: '개인', kind: 'people' },
+            { id: 'h', x: 0, y: 90, name: '지주사' },
+            { id: 'b', x: 0, y: 180, name: '사업회사', sub: '개인의 몫 12%' },
+          ]}
+          links={[
+            ['p', 'h', '30%'],
+            ['h', 'b', '40%'],
+          ]}
+        />
+      ),
       fact: gap && gap.head ? `${gap.name}: 지배 ${p1(gap.control)}, 개인 실질 ${p1(gap.family_look_through)}` : null,
       text: '계열사 지분을 거치면 적은 돈으로 많은 의결권을 쓸 수 있어요. 지배주주의 이익과 일반주주의 이익이 갈릴 수 있는 지점입니다.',
       check: '합병 비율, 내부거래, 유상증자처럼 이해가 엇갈리는 결정을 회사가 과거에 어떻게 했는지 확인해 보세요.',
@@ -657,6 +671,21 @@ function Issues({ rows, toSplits, toGroup, toFix }: IssuesProps) {
     {
       title: '순환출자',
       fix: ['고려아연 사례 보기', 'fix-cases', 'zinc'],
+      figure: (
+        <Structure
+          label="예시: A가 B를, B가 C를, C가 다시 A를 보유하는 고리"
+          boxes={[
+            { id: 'a', x: 0, y: 0, name: 'A' },
+            { id: 'b', x: 190, y: 0, name: 'B' },
+            { id: 'c', x: 190, y: 90, name: 'C' },
+          ]}
+          links={[
+            ['a', 'b'],
+            ['b', 'c'],
+            ['c', 'a'],
+          ]}
+        />
+      ),
       fact: loop.length ? `${loop.map((r) => r.name).join(', ')} 그룹에 남아 있음 (이 페이지의 상장사 기준)` : null,
       text: 'A가 B를, B가 C를, C가 다시 A를 갖는 고리예요. 같은 자본이 여러 번 의결권으로 쓰입니다. 해소 방식에 따라 회사별 유불리가 달라져요.',
       check: '구조 개편 기대만으로 오르내리는 일이 잦으니, 개편이 없어도 괜찮은 가격인지 따져 보세요.',
@@ -664,6 +693,22 @@ function Issues({ rows, toSplits, toGroup, toFix }: IssuesProps) {
     {
       title: '물적분할 뒤 상장',
       fix: ['달라진 규칙 보기', 'rule-split'],
+      figure: (
+        <Structure
+          label="예시: 모회사가 100% 가졌던 자회사가 새 주식을 팔아 상장하면 모회사 70%, 새 주주 30%"
+          boxes={[
+            { id: 'o', x: 0, y: 0, name: '기존 주주', kind: 'people' },
+            { id: 'n', x: 190, y: 90, name: '새 주주', sub: '자회사에 돈을 넣음', kind: 'unlisted' },
+            { id: 'm', x: 0, y: 90, name: '모회사', sub: '상장' },
+            { id: 's', x: 95, y: 190, name: '성장 자회사', sub: '새로 상장' },
+          ]}
+          links={[
+            ['o', 'm'],
+            ['m', 's', '100% → 70%'],
+            ['n', 's', '30%'],
+          ]}
+        />
+      ),
       fact: null,
       more: { label: '분할 사례 보기', go: toSplits },
       text: '성장 사업을 보고 샀는데 그 사업이 자회사로 떨어져 나가 따로 상장하면, 기존 주주의 몫이 줄어듭니다.',
@@ -689,6 +734,12 @@ function Issues({ rows, toSplits, toGroup, toFix }: IssuesProps) {
               <span className="check-title">{x.title}</span>
               {x.fact && <small className="issue-fact">{x.fact}</small>}
             </summary>
+            {x.figure && (
+              <div className="issue-figure">
+                <small>예시</small>
+                {x.figure}
+              </div>
+            )}
             <p>{x.text}</p>
             <p className="issue-check">{x.check}</p>
             <div className="issue-go">

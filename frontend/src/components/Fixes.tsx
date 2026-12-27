@@ -15,13 +15,13 @@ type Box = { id: string; x: number; y: number; name: string; sub?: string; kind?
 type Link = [from: string, to: string, label?: string, blocked?: boolean]
 
 /** A small fixed ownership picture in the look of OwnershipChart. The owner is above, or beside with an arrow. */
-function Structure({ boxes, links, label }: { boxes: Box[]; links: Link[]; label: string }) {
+export function Structure({ boxes, links, label }: { boxes: Box[]; links: Link[]; label: string }) {
   const arrow = useId()
   const at = Object.fromEntries(boxes.map((b) => [b.id, b]))
   const width = Math.max(...boxes.map((b) => b.x)) + W
   const height = Math.max(...boxes.map((b) => b.y)) + H
   return (
-    <svg className="own-svg fix-map" viewBox={`-2 -2 ${width + 4} ${height + 4}`} style={{ width: '100%', maxWidth: width + 4 }} role="img" aria-label={label}>
+    <svg className="own-svg fix-map" viewBox={`-2 -2 ${width + 4} ${height + 4}`} style={{ width: '100%', maxWidth: `calc(${width + 4}px * var(--map-scale, 1.2))` }} role="img" aria-label={label}>
       <defs>
         <marker id={arrow} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <path d="M0 0 8 4 0 8z" fill="var(--mark)" />
@@ -182,7 +182,8 @@ function Causes() {
             경영권이 있어도 재산에 대한 권리는 지분만큼이에요. 그런데 회사가 번 돈을 모두 자기 것으로 착각하면, 배당은 내 돈을 남에게 나눠 주는 일처럼 느껴집니다. 투자할 곳의
             수익률이 정말 높아서 배당을 미루는 경우와는 구분해야 해요.
           </p>
-          <Said at="41:45" />
+          <p>대주주가 따로 챙기면 주변 사람도 따라 챙기고 성실한 직원은 힘이 빠져, 결국 대주주에게도 손해라고 했어요.</p>
+          <Said at="41:45" /> <Said at="52:16" />
         </article>
         <article>
           <h4>승계를 앞두면 주가 상승이 반갑지 않다</h4>
@@ -264,7 +265,7 @@ function Meritz({ t }: { t: ChartTheme }) {
     <Panel
       id="fix-meritz"
       title="메리츠가 한 일: 상장사 셋을 하나로"
-      note="지분율은 2022년 11월 발표와 2023년 4월 편입을 마친 때 기준이에요. 그 밖의 주주에는 자사주도 들어 있어요. 인터뷰에서는 조정호 회장 지분을 79%에서 47%로 말했지만, 여기서는 보도된 75.8%와 46.9%를 썼어요. 사업회사 몫은 지분율을 단순히 곱한 값이라 이것만으로 이익이나 손해를 가릴 수는 없어요. 교환한 주식은 1주 미만을 돈으로 주기 전 계산이에요. 발표는 2022년 11월 21일 장이 끝난 뒤 나왔고 22일은 개장하자마자 상한가라 사기 어려웠어서, 차트는 23일 종가에 산 값이에요. 교환 주식의 값은 21일 종가로 셈한 것이라 실제로 교환한 날의 손익과 달라요. 세금은 빼지 않았어요. 주가에는 실적과 업황도 함께 들어 있어 구조 개편만의 효과가 아니에요."
+      note="지분율은 2022년 11월 발표와 2023년 4월 편입을 마친 때 기준이에요. 그 밖의 주주에는 자사주도 들어 있어요. 인터뷰에서는 조정호 회장 지분을 79%에서 47%로 말했지만, 여기서는 보도된 75.8%와 46.9%를 썼어요. 사업회사 몫은 지분율을 단순히 곱한 값이라 이것만으로 이익이나 손해를 가릴 수는 없어요. 교환한 주식은 1주 미만을 돈으로 주기 전 계산이에요. 발표는 2022년 11월 21일 장이 끝난 뒤 나왔고 22일은 개장하자마자 상한가라 사기 어려웠어서, 차트는 23일 종가에 산 값이에요. 교환 주식의 값은 21일 종가로 셈한 것이라 실제로 교환한 날의 손익과 달라요. 세금은 빼지 않았어요. 환원율은 회사의 2025년 이행현황 자료 기준이고, 2024년은 영문 자료에 53.1%로 적혀 있어요. 2025년 자사주는 매입을 맡긴 계약 금액이고, 2026년 1월 말까지 1조 2,200억 원어치를 샀어요. 주가에는 실적과 업황도 함께 들어 있어 구조 개편만의 효과가 아니에요."
     >
       <div className="fix-cols">
         <figure>
@@ -312,7 +313,7 @@ function Meritz({ t }: { t: ChartTheme }) {
       </div>
 
       <div className="fix-cols fix-gap">
-        <article>
+        <article id="fix-give" tabIndex={-1}>
           <h4>기존 주주는 무엇을 받았나</h4>
           <Figures
             head={['1주를 내면', '받는 지주 주식', '내준 값', '받은 값']}
@@ -357,16 +358,18 @@ function Meritz({ t }: { t: ChartTheme }) {
         </article>
         <article id="fix-payout" tabIndex={-1}>
           <h4>순이익 중 주주에게 돌려준 비율</h4>
-          <Values
-            max={100}
+          {/* shares of net profit, drawn on a 0–65% scale */}
+          <Bars
             rows={[
-              ['2022년에 발표한 원칙', 50],
-              ['2023년', 51.2, true],
-              ['2024년', 53.1, true],
-              ['2025년', 61.7, true],
+              { label: '2023년 51.2%: 자사주 6,400억, 배당 4,483억', parts: [{ v: 46.3, text: '자사주', tone: 'me' }, { v: 32.5, text: '배당' }] },
+              { label: '2024년 53.2%: 자사주 1조, 배당 2,407억', parts: [{ v: 66, text: '자사주', tone: 'me' }, { v: 15.8, text: '배당' }] },
+              { label: '2025년 61.7%: 자사주 1조 4,500억', parts: [{ v: 94.9, text: '자사주', tone: 'me' }] },
             ]}
           />
-          <p>주가가 쌀수록 배당보다 자사주 매입·소각을 늘린다는 원칙이에요.</p>
+          <p>
+            순이익의 50%를 돌려주되, 주가가 쌀수록 배당보다 자사주 매입·소각을 늘린다는 원칙이에요. 다만 가장 많이 배정한 2025년에 주주가 얻은 총수익률은 8.8%였습니다. 많이 돌려주는 것과
+            주가가 오르는 것은 다른 일이에요.
+          </p>
           <Said at="47:26" />
           <details className="fix-more">
             <summary>왜 원칙으로 못 박았나</summary>
@@ -374,7 +377,7 @@ function Meritz({ t }: { t: ChartTheme }) {
               head={['쓰는 곳', '견줘 보는 수익률']}
               rows={[
                 ['다시 투자', '사업에서 버는 수익률'],
-                ['자사주 매입·소각', '주가가 쌀수록 높음'],
+                ['자사주 매입·소각', '1 ÷ PER, 2025년 말 13.9%'],
                 ['현금배당', '주주가 다른 곳에서 벌 수익률'],
               ]}
             />
@@ -442,8 +445,8 @@ function Meritz({ t }: { t: ChartTheme }) {
         list={[
           ['발표 다음 날 주가', 'https://www.newsis.com/view/NISX20221122_0002095990'],
           ['교환비율·지분', 'https://www.hankookilbo.com/news/article/A2022112119280005602'],
-          ['회장 지분 변화', 'https://www.businesspost.co.kr/BP?command=article_view&num=440239'],
-          ['환원율', 'https://m.news.nate.com/view/20260510n10528'],
+          ['회장 지분 신고', 'https://kind.krx.co.kr/external/2026/03/30/001973/20260323010973/99602.htm'],
+          ['회사 환원 자료', 'https://www.meritzgroup.com/commfiles/hld/attach/2026/20260212/202602121818100240025U.pdf#page=10'],
           ['주주수익률 비교', 'https://www.ngetnews.com/news/articleView.html?idxno=555801'],
           ['검찰 수사', 'https://www.insight.co.kr/news/537199'],
         ]}
@@ -769,6 +772,34 @@ function Zinc() {
   )
 }
 
+type Jump = (anchor: string, company?: CaseKey) => void
+const CHECKS: { what: string; how: string; seen?: [text: string, anchor: string, company?: CaseKey] }[] = [
+  { what: '받는 주식의 값', how: '교환비율 × 상대 회사 주가를 내 주식의 주가와 견줘요.', seen: ['메리츠화재 35,700원 → 33,858원', 'fix-give'] },
+  { what: '대주주의 몫', how: '구조도의 지분율을 곱해 개편 전후를 견줘요.', seen: ['두산밥캣 약 14% → 42% 계획', 'fix-cases', 'doosan'] },
+  { what: '상대 회사의 실적', how: '내 회사와 합칠 회사의 영업이익을 나란히 봐요.', seen: ['두산밥캣 1.4조 흑자, 로보틱스 192억 적자', 'fix-cases', 'doosan'] },
+  { what: '자사주', how: '합병 뒤 얼마나 늘고, 없앨 계획이 있는지 봐요.', seen: ['동원산업 7.25% → 27.93%', 'fix-cases', 'dongwon'] },
+  { what: '반대할 권리', how: '공시의 주식매수청구권 항목에서 가격과 기한, 대상을 찾아요.' },
+]
+function Checks({ jump }: { jump: Jump }) {
+  return (
+    <Panel title="합병·주식교환 공시에서 볼 것">
+      <div className="fix-conds">
+        {CHECKS.map((c) => (
+          <article key={c.what} className="fix-cond slim">
+            <h4>{c.what}</h4>
+            <p>{c.how}</p>
+            {c.seen && (
+              <button type="button" className="fix-jump" onClick={() => jump(c.seen![1], c.seen![2])}>
+                {c.seen[0]}
+              </button>
+            )}
+          </article>
+        ))}
+      </div>
+    </Panel>
+  )
+}
+
 type CaseProps = { company: CaseKey; onCompany: (k: CaseKey) => void }
 function OtherCases({ company: key, onCompany }: CaseProps) {
   return (
@@ -779,12 +810,13 @@ function OtherCases({ company: key, onCompany }: CaseProps) {
 }
 
 /** What Kim Yong-beom of Meritz named as causes and remedies, with the restructurings that show them. */
-export default function Fixes({ t, ...cases }: { t: ChartTheme } & CaseProps) {
+export default function Fixes({ t, jump, ...cases }: { t: ChartTheme; jump: Jump } & CaseProps) {
   return (
     <>
       <Causes />
       <Meritz t={t} />
       <Conditions />
+      <Checks jump={jump} />
       <OtherCases {...cases} />
     </>
   )

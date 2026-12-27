@@ -1840,6 +1840,9 @@ h4.fix-gap {
   color: var(--text-3);
   font-size: 13px;
 }
+.fix-said + .fix-said {
+  margin-left: 8px;
+}
 .fix-map {
   margin: 0;
 }
@@ -2043,6 +2046,41 @@ h4.fix-gap {
 }
 :is([id^='fix-'], [id^='rule-']) {
   scroll-margin-top: calc(var(--topbar-h) + 12px);
+}
+.issue-figure {
+  --map-scale: 0.95;
+  padding: 0 0 18px;
+}
+.issue-figure small {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--text-3);
+}
+.issue-figure .fix-map {
+  display: block;
+}
+.fix-cond.slim {
+  padding: 14px 0;
+}
+.fix-cond.slim h4 {
+  margin: 0;
+}
+.fix-jump {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--mark);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.fix-jump:hover {
+  text-decoration-color: currentColor;
 }
 .issue-go {
   display: flex;
