@@ -3,6 +3,7 @@ import { fetchGroup, seenGroup, fetchGroups, fetchSplits, type GroupCompany, typ
 import { splitOption } from '../charts'
 import Discounts from '../components/Discounts'
 import EChart from '../components/EChart'
+import Fixes from '../components/Fixes'
 import OwnershipChart, { unlistedId } from '../components/OwnershipChart'
 import { Panel } from '../components/Panel'
 import { moneyShort, pct } from '../format'
@@ -22,7 +23,7 @@ const VIEWS: [View, string][] = [
   ['map', '지분 구조'],
   ['compare', '그룹 비교'],
   ['splits', '분할 사례'],
-  ['issues', '문제점과 제도'],
+  ['issues', '문제점과 해법'],
 ]
 
 export default function GroupsPage({ active, t }: { active: boolean; t: ChartTheme }) {
@@ -115,6 +116,7 @@ export default function GroupsPage({ active, t }: { active: boolean; t: ChartThe
       {view === 'issues' && (
         <>
           <Issues rows={rows} toSplits={() => setView('splits')} toGroup={pick} />
+          <Fixes t={t} />
           <Rules />
         </>
       )}
@@ -716,11 +718,17 @@ const RULES: { date: string; title: string; text: string; url: string }[] = [
     text: '9월 10일부터 자산 2조 원 이상 상장사는 정관으로 집중투표제를 막을 수 없어요. 일반주주가 원하는 이사를 뽑을 가능성이 커졌습니다.',
     url: 'https://www.lawtimes.co.kr/news/articleView.html?idxno=217140',
   },
+  {
+    date: '2026.12',
+    title: '주가 누르기 방지법: 낮은 주가로 상속세 줄이기 제한',
+    text: '12월 2일 국회를 통과했어요. PBR이 0.8배 미만인 상장사는 상속·증여 때 시가 대신 다른 평가 방법을 적용할 수 있어요. 업종 안에서 PBR이 높은 편이거나 주주환원 요건을 채운 회사, 경영난을 겪는 회사는 빠져요. 2028년 1월 이후 상속·증여분부터예요.',
+    url: 'https://news.bizwatch.co.kr/article/market/2026/12/03/0001',
+  },
 ]
 
 function Rules() {
   return (
-    <Panel title="달라지는 규칙" note="2026년 12월 25일에 확인한 내용이에요. 법률 해석이 아니니 정확한 내용은 원문에서 확인하세요.">
+    <Panel title="달라지는 규칙" note="2026년 12월 25~27일에 확인한 내용이에요. 법률 해석이 아니니 정확한 내용은 원문에서 확인하세요.">
       <ol className="rules">
         {RULES.map((r) => (
           <li key={r.title}>
