@@ -1937,6 +1937,7 @@ h4.fix-gap {
   font-size: 13px;
 }
 .fix-table tbody th {
+  white-space: nowrap;
   color: var(--text-2);
 }
 .fix-table td:last-child {
